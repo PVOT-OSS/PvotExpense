@@ -39,12 +39,12 @@ class DailyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
                 )
                     Notifications.billDue(applicationContext, s, due)
             }
-        runCatching { container.capture.pullFromMessages() }
+        container.capture.pullFromMessages()
         val settings = container.settings.now()
         if (
             settings.backupUri != null &&
                 settings.hasPassphrase &&
-                System.currentTimeMillis() - settings.lastBackupAt > 20 * 60 * 60 * 1000L
+                System.currentTimeMillis() - settings.lastBackupAt > BACKUP_AFTER_MILLIS
         ) {
             container.backups.backUp()
         }
@@ -53,12 +53,15 @@ class DailyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     }
 
     companion object {
+        private const val INTERVAL_HOURS = 12L
+        private val BACKUP_AFTER_MILLIS = TimeUnit.HOURS.toMillis(20)
+
         fun schedule(context: Context) {
             WorkManager.getInstance(context)
                 .enqueueUniquePeriodicWork(
                     "daily",
                     ExistingPeriodicWorkPolicy.KEEP,
-                    PeriodicWorkRequestBuilder<DailyWorker>(12, TimeUnit.HOURS).build(),
+                    PeriodicWorkRequestBuilder<DailyWorker>(INTERVAL_HOURS, TimeUnit.HOURS).build(),
                 )
         }
     }

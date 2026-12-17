@@ -22,7 +22,7 @@ object SmsSource {
     fun read(context: Context, since: Long): List<Sms> {
         if (!available(context)) return emptyList()
         val out = mutableListOf<Sms>()
-        runCatching {
+        try {
             context.contentResolver
                 .query(
                     "content://$AUTHORITY/sms".toUri(),
@@ -35,6 +35,10 @@ object SmsSource {
                     while (c.moveToNext()) out +=
                         Sms(c.getString(0), c.getString(1).orEmpty(), c.getLong(2))
                 }
+        } catch (_: SecurityException) {
+            // Messages no longer trusts this app; what was read so far still counts.
+        } catch (_: IllegalArgumentException) {
+            // A Messages version without these columns shares nothing.
         }
         return out
     }

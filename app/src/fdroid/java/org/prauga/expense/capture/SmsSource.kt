@@ -16,7 +16,7 @@ object SmsSource {
 
     fun read(context: Context, since: Long): List<Sms> {
         val out = mutableListOf<Sms>()
-        runCatching {
+        try {
             context.contentResolver
                 .query(
                     Telephony.Sms.Inbox.CONTENT_URI,
@@ -29,6 +29,8 @@ object SmsSource {
                     while (c.moveToNext()) out +=
                         Sms(c.getString(0), c.getString(1).orEmpty(), c.getLong(2))
                 }
+        } catch (_: SecurityException) {
+            // Access withdrawn; what was read so far still counts.
         }
         return out
     }
