@@ -72,7 +72,7 @@ class MainActivity : PvotBaseActivity() {
         super.onStart()
         if (stoppedAt != 0L && SystemClock.elapsedRealtime() - stoppedAt > RELOCK_MILLIS)
             locked = true
-        container.scope.launch { runCatching { container.capture.pullFromMessages() } }
+        container.scope.launch { container.capture.pullFromMessages() }
     }
 
     override fun onStop() {
