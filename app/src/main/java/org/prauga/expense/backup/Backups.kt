@@ -7,9 +7,14 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.nio.BufferUnderflowException
+import java.security.GeneralSecurityException
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -32,7 +37,7 @@ class Backups(
 
     suspend fun backUp(): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            storageResult {
                 val s = settings.now()
                 val tree =
                     s.backupUri?.toUri() ?: error(context.getString(R.string.backup_needs_setup))
@@ -56,7 +61,7 @@ class Backups(
                         "application/octet-stream",
                         name,
                     ) ?: error("createDocument")
-                resolver.openOutputStream(doc, "wt")!!.use { it.write(bytes) }
+                write(doc, bytes)
                 prune(tree)
                 settings.setLastBackupAt(System.currentTimeMillis())
                 Unit
@@ -86,13 +91,15 @@ class Backups(
         found
             .filter { it.second.startsWith("ledger-") && it.second.endsWith(".ledger") }
             .sortedByDescending { it.second }
-            .drop(10)
+            .drop(KEPT_BACKUPS)
             .forEach {
-                runCatching {
+                try {
                     DocumentsContract.deleteDocument(
                         resolver,
                         DocumentsContract.buildDocumentUriUsingTree(tree, it.first),
                     )
+                } catch (_: FileNotFoundException) {
+                    // Already gone, which is all pruning wants.
                 }
             }
     }
@@ -100,13 +107,16 @@ class Backups(
     suspend fun restore(uri: String, passphrase: CharArray): Message =
         withContext(Dispatchers.IO) {
             try {
-                val bytes = resolver.openInputStream(uri.toUri())!!.use { it.readBytes() }
-                repository.replaceAll(Snapshot.fromJson(BackupCrypto.decrypt(bytes, passphrase)))
-                Message(R.string.restore_done)
+                storageResult {
+                    val bytes = read(uri.toUri())
+                    repository.replaceAll(
+                        Snapshot.fromJson(BackupCrypto.decrypt(bytes, passphrase))
+                    )
+                    Message(R.string.restore_done)
+                }
+                    .getOrElse { Message(R.string.restore_failed, listOf(it.message.orEmpty())) }
             } catch (_: WrongPassphraseException) {
                 Message(R.string.restore_wrong_passphrase)
-            } catch (e: Exception) {
-                Message(R.string.restore_failed, listOf(e.message.orEmpty()))
             } finally {
                 passphrase.fill(' ')
             }
@@ -114,21 +124,65 @@ class Backups(
 
     suspend fun exportCsv(uri: String): Message =
         withContext(Dispatchers.IO) {
-            val d = repository.data.first()
-            val text = Csv.export(d.transactions, d.accounts, d.categories, ZoneId.systemDefault())
-            resolver.openOutputStream(uri.toUri(), "wt")!!.use { it.write(text.toByteArray()) }
-            Message(R.string.exported)
+            storageResult {
+                val d = repository.data.first()
+                val text =
+                    Csv.export(d.transactions, d.accounts, d.categories, ZoneId.systemDefault())
+                write(uri.toUri(), text.toByteArray())
+                Message(R.string.exported)
+            }
+                .getOrElse { Message(R.string.export_failed, listOf(it.message.orEmpty())) }
         }
 
     suspend fun importCsv(uri: String): Message =
         withContext(Dispatchers.IO) {
-            val text =
-                resolver.openInputStream(uri.toUri())!!.use { it.readBytes().decodeToString() }
-            val rows = Csv.parse(text)
-            if (rows.isEmpty()) Message(R.string.import_nothing)
-            else {
-                val n = repository.import(rows, settings.now().baseCurrency, ZoneId.systemDefault())
-                Message(R.plurals.imported, listOf(n), count = n)
+            storageResult {
+                val rows = Csv.parse(read(uri.toUri()).decodeToString())
+                if (rows.isEmpty()) Message(R.string.import_nothing)
+                else {
+                    val n =
+                        repository.import(
+                            rows,
+                            settings.now().baseCurrency,
+                            ZoneId.systemDefault(),
+                        )
+                    Message(R.plurals.imported, listOf(n), count = n)
+                }
             }
+                .getOrElse { Message(R.string.import_failed, listOf(it.message.orEmpty())) }
         }
+
+    private fun read(uri: Uri): ByteArray =
+        resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw FileNotFoundException("$uri")
+
+    private fun write(uri: Uri, bytes: ByteArray) {
+        resolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+            ?: throw FileNotFoundException("$uri")
+    }
+
+    private companion object {
+        const val KEPT_BACKUPS = 10
+    }
 }
+
+/**
+ * Runs [block], turning the failures a storage provider or a damaged file can cause into a result.
+ */
+private inline fun <T> storageResult(block: () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: IOException) {
+        Result.failure(e)
+    } catch (e: GeneralSecurityException) {
+        Result.failure(e)
+    } catch (e: SecurityException) {
+        Result.failure(e)
+    } catch (e: IllegalArgumentException) {
+        Result.failure(e)
+    } catch (e: IllegalStateException) {
+        Result.failure(e)
+    } catch (e: BufferUnderflowException) {
+        Result.failure(e)
+    }

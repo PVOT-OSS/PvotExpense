@@ -256,6 +256,8 @@
     </plurals>
     <string name="import_nothing">No transactions found in that file</string>
     <string name="exported">Exported</string>
+    <string name="export_failed">Couldn\'t export: %1$s</string>
+    <string name="import_failed">Couldn\'t import: %1$s</string>
     <string name="about">About</string>
     <string name="about_text">Ledger keeps track of where your money goes, with as little typing as possible. Free and open source under the Apache License 2.0, with no ads, no account and no internet access.</string>
     <string name="version">Version %1$s</string>
