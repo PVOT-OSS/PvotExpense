@@ -14,13 +14,13 @@ private const val WINDOW_MILLIS = 15 * 60 * 1000L
  * it (a different UPI reference or a different card or account number).
  */
 fun sameMoneyMovement(a: Transaction, b: Transaction): Boolean {
-    if (a.amountMinor != b.amountMinor || a.currency != b.currency || a.type != b.type) return false
-    if (a.reference != null && a.reference == b.reference) return true
-    if (abs(a.occurredAt - b.occurredAt) > WINDOW_MILLIS) return false
-    if (a.reference != null && b.reference != null) return false
-    if (a.accountHint != null && b.accountHint != null && a.accountHint != b.accountHint)
-        return false
-    return true
+    val sameAmount = a.amountMinor == b.amountMinor && a.currency == b.currency && a.type == b.type
+    val sameReference = a.reference != null && a.reference == b.reference
+    val conflictingReference = a.reference != null && b.reference != null
+    val conflictingAccount =
+        a.accountHint != null && b.accountHint != null && a.accountHint != b.accountHint
+    val close = abs(a.occurredAt - b.occurredAt) <= WINDOW_MILLIS
+    return sameAmount && (sameReference || close && !conflictingReference && !conflictingAccount)
 }
 
 /** Merges the details of [extra] into [kept]: fills a missing payee, reference or account hint. */

@@ -6,13 +6,17 @@ package org.prauga.expense.core.ledger
 import java.time.ZoneId
 import org.prauga.expense.core.model.Transaction
 
+private const val UNUSUAL_RATIO_NUMERATOR = 3
+private const val UNUSUAL_RATIO_DENOMINATOR = 2
+private const val UNUSUAL_MIN_EXCESS_MINOR = 50_00
+
 data class CategoryInsight(val categoryId: String?, val spentMinor: Long, val averageMinor: Long) {
     /** Spending well above the usual: half as much again as the average, and not a trivial sum. */
     val unusual: Boolean
         get() =
             averageMinor > 0 &&
-                spentMinor > averageMinor * 3 / 2 &&
-                spentMinor - averageMinor > 50_00
+                spentMinor > averageMinor * UNUSUAL_RATIO_NUMERATOR / UNUSUAL_RATIO_DENOMINATOR &&
+                spentMinor - averageMinor > UNUSUAL_MIN_EXCESS_MINOR
 }
 
 /** This period's spend per category against the average of the [history] periods before it. */

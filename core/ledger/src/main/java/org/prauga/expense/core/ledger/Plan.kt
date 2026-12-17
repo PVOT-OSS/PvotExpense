@@ -3,6 +3,7 @@
 
 package org.prauga.expense.core.ledger
 
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
 import org.prauga.expense.core.model.Account
@@ -141,10 +142,9 @@ fun netWorth(accounts: List<Account>, transactions: List<Transaction>, fx: Conve
 
 /** A projection to the whole unit (₹576.92 → ₹577): paise would claim precision it doesn't have. */
 private fun roundToUnit(minor: Long, currency: String?): Long {
-    val unit =
-        Money.exponentOf(currency ?: "INR").let { e -> (1..e).fold(1L) { acc, _ -> acc * 10 } }
+    val unit = unitOf(currency)
     return (minor + unit / 2) / unit * unit
 }
 
 private fun unitOf(currency: String?): Long =
-    (1..Money.exponentOf(currency ?: "INR")).fold(1L) { acc, _ -> acc * 10 }
+    BigDecimal.TEN.pow(Money.exponentOf(currency ?: "INR")).longValueExact()
