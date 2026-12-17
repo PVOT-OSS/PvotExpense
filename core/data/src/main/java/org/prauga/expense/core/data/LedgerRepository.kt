@@ -75,6 +75,7 @@ data class LedgerData(
             .filter { c -> c != base && rates.none { it.currency == c } }
 }
 
+@Suppress("TooManyFunctions") // A save and a delete per entity, as the screens need them.
 class LedgerRepository(
     private val dao: LedgerDao,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -152,20 +153,10 @@ class LedgerRepository(
         source: TxSource,
         raw: String,
     ): Transaction? {
-        val reference = payment.reference
-        if (reference != null && dao.byReference(reference)?.let { it.source == source } == true)
-            return null
+        if (seenFrom(payment, source)) return null
         val accounts = dao.accountsNow()
-        val rules = dao.rulesNow()
-        val rule = Rules.match(payment.payee, rules)
-        val account =
-            payment.accountHint?.let { hint ->
-                accounts.firstOrNull { a ->
-                    a.last4?.let { hint.endsWith(it) || it.endsWith(hint) } == true
-                }
-            }
-                ?: rule?.accountId?.let { id -> accounts.firstOrNull { it.id == id } }
-                ?: defaultAccount(accounts)
+        val rule = Rules.match(payment.payee, dao.rulesNow())
+        val account = accountFor(payment, accounts, rule?.accountId)
         val draft =
             Transaction(
                 type = payment.type,
@@ -182,29 +173,53 @@ class LedgerRepository(
                 raw = raw,
                 updatedAt = clock(),
             )
-        payment.balanceMinor?.let { balance ->
-            if (payment.accountHint != null && account.last4 != null) {
-                dao.upsertCheckpoints(
-                    Checkpoint(
-                        accountId = account.id,
-                        at = at,
-                        balanceMinor = balance,
-                        source = source,
-                        updatedAt = clock(),
-                    )
-                )
+        recordBalance(payment, account, at, source)
+        return if (mergedIntoTwin(draft)) null else draft.also { dao.upsertTransactions(it) }
+    }
+
+    /** Whether [source] already delivered the payment with this reference. */
+    private suspend fun seenFrom(payment: CapturedPayment, source: TxSource): Boolean =
+        payment.reference?.let { dao.byReference(it) }?.source == source
+
+    private suspend fun accountFor(
+        payment: CapturedPayment,
+        accounts: List<Account>,
+        ruleAccountId: String?,
+    ): Account =
+        payment.accountHint?.let { hint ->
+            accounts.firstOrNull { a ->
+                a.last4?.let { hint.endsWith(it) || it.endsWith(hint) } == true
             }
         }
+            ?: ruleAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
+            ?: defaultAccount(accounts)
+
+    /** A balance in the message becomes a checkpoint, but only for an account it names. */
+    private suspend fun recordBalance(
+        payment: CapturedPayment,
+        account: Account,
+        at: Long,
+        source: TxSource,
+    ) {
+        val balance = payment.balanceMinor ?: return
+        if (payment.accountHint == null || account.last4 == null) return
+        dao.upsertCheckpoints(
+            Checkpoint(
+                accountId = account.id,
+                at = at,
+                balanceMinor = balance,
+                source = source,
+                updatedAt = clock(),
+            )
+        )
+    }
+
+    private suspend fun mergedIntoTwin(draft: Transaction): Boolean {
         val twin =
-            dao.candidates(payment.amountMinor, at - DAY, at + DAY).firstOrNull {
-                it.id != draft.id && sameMoneyMovement(it, draft)
-            }
-        if (twin != null) {
-            dao.upsertTransactions(merge(twin, draft).copy(updatedAt = clock()))
-            return null
-        }
-        dao.upsertTransactions(draft)
-        return draft
+            dao.candidates(draft.amountMinor, draft.occurredAt - DAY, draft.occurredAt + DAY)
+                .firstOrNull { it.id != draft.id && sameMoneyMovement(it, draft) } ?: return false
+        dao.upsertTransactions(merge(twin, draft).copy(updatedAt = clock()))
+        return true
     }
 
     private suspend fun fallbackCategory(type: TxType): String? {
@@ -239,7 +254,7 @@ class LedgerRepository(
                         currency = s.currency,
                         categoryId = s.categoryId,
                         toAccountId = s.toAccountId,
-                        toAmountMinor = if (s.toAccountId != null) s.amountMinor else null,
+                        toAmountMinor = s.toAccountId?.let { s.amountMinor },
                         payee = s.payee,
                         note = s.note,
                         scheduleId = s.id,
