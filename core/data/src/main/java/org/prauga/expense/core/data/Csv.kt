@@ -8,6 +8,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.Locale
 import org.prauga.expense.core.model.Account
 import org.prauga.expense.core.model.Category
@@ -80,44 +81,9 @@ object Csv {
         else v
 
     fun parseLines(text: String): List<List<String>> {
-        val rows = mutableListOf<List<String>>()
-        var row = mutableListOf<String>()
-        val cell = StringBuilder()
-        var quoted = false
-        var i = 0
-        val delimiter =
-            if (
-                text.lineSequence().firstOrNull().orEmpty().count { it == ';' } >
-                    text.lineSequence().firstOrNull().orEmpty().count { it == ',' }
-            )
-                ';'
-            else ','
-        while (i < text.length) {
-            val c = text[i]
-            when {
-                quoted && c == '"' && i + 1 < text.length && text[i + 1] == '"' -> {
-                    cell.append('"')
-                    i++
-                }
-                c == '"' -> quoted = !quoted
-                !quoted && c == delimiter -> {
-                    row += cell.toString()
-                    cell.clear()
-                }
-                !quoted && (c == '\n' || c == '\r') -> {
-                    if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
-                    row += cell.toString()
-                    cell.clear()
-                    if (row.any { it.isNotBlank() }) rows += row
-                    row = mutableListOf()
-                }
-                else -> cell.append(c)
-            }
-            i++
-        }
-        row += cell.toString()
-        if (row.any { it.isNotBlank() }) rows += row
-        return rows
+        val header = text.lineSequence().firstOrNull().orEmpty()
+        val delimiter = if (header.count { it == ';' } > header.count { it == ',' }) ';' else ','
+        return CsvReader(text, delimiter).read()
     }
 
     private val DATE_FORMATS =
@@ -135,12 +101,15 @@ object Csv {
 
     private fun date(text: String): LocalDate? {
         val t = text.trim()
-        for (c in listOf(t, t.substringBefore('T'), t.substringBefore(' '))) {
-            for (f in DATE_FORMATS) runCatching {
-                return LocalDate.parse(c, f)
+        return listOf(t, t.substringBefore('T'), t.substringBefore(' ')).firstNotNullOfOrNull { c ->
+            DATE_FORMATS.firstNotNullOfOrNull { f ->
+                try {
+                    LocalDate.parse(c, f)
+                } catch (_: DateTimeParseException) {
+                    null
+                }
             }
         }
-        return null
     }
 
     private fun column(header: List<String>, vararg names: String): Int = header.indexOfFirst { h ->
@@ -153,12 +122,45 @@ object Csv {
      * account, note.
      */
     fun parse(text: String): List<ImportRow> {
-        val lines = parseLines(text.removePrefix("﻿"))
-        if (lines.size < 2) return emptyList()
-        val h = lines.first()
-        val dateCol = column(h, "date", "transaction_date", "txn_date", "value_date", "time")
-        val amountCol = column(h, "amount", "value", "sum")
-        val debitCol =
+        val lines = parseLines(text.removePrefix("\uFEFF"))
+        val columns = lines.firstOrNull()?.let(::Columns)
+        if (lines.size < 2 || columns == null || !columns.readable) return emptyList()
+        return lines.drop(1).mapNotNull { row(it, columns) }
+    }
+
+    private fun row(cells: List<String>, columns: Columns): ImportRow? {
+        fun at(i: Int) = if (i in cells.indices) cells[i].trim() else ""
+        fun number(s: String) = s.replace(Regex("""[^0-9.\-]"""), "").toBigDecimalOrNull()
+        val date = date(at(columns.date))
+        val amount =
+            if (columns.amount >= 0) number(at(columns.amount))
+            else {
+                val debit = number(at(columns.debit))?.takeIf { it.signum() != 0 }
+                val credit = number(at(columns.credit))?.takeIf { it.signum() != 0 }
+                debit?.abs()?.negate() ?: credit
+            }
+        if (date == null || amount == null || amount.signum() == 0) return null
+        val type =
+            at(columns.type).lowercase(Locale.ROOT).let { t ->
+                TxType.entries.firstOrNull { it.name.lowercase(Locale.ROOT) == t }
+            }
+        return ImportRow(
+            date,
+            amount,
+            at(columns.currency).ifEmpty { null },
+            at(columns.payee),
+            at(columns.category).ifEmpty { null },
+            at(columns.account).ifEmpty { null },
+            at(columns.note),
+            type,
+        )
+    }
+
+    /** Where each field is in a header row: our own export, other apps and bank statements. */
+    private class Columns(h: List<String>) {
+        val date = column(h, "date", "transaction_date", "txn_date", "value_date", "time")
+        val amount = column(h, "amount", "value", "sum")
+        val debit =
             column(
                 h,
                 "debit",
@@ -168,9 +170,9 @@ object Csv {
                 "expense",
                 "out",
             )
-        val creditCol =
+        val credit =
             column(h, "credit", "deposit", "deposit_amt.", "deposit_amount", "income", "in")
-        val payeeCol =
+        val payee =
             column(
                 h,
                 "payee",
@@ -182,40 +184,58 @@ object Csv {
                 "details",
                 "particulars",
             )
-        val categoryCol = column(h, "category")
-        val accountCol = column(h, "account", "wallet")
-        val noteCol = column(h, "note", "notes", "memo", "comment")
-        val currencyCol = column(h, "currency")
-        val typeCol = column(h, "type")
-        if (dateCol < 0 || (amountCol < 0 && debitCol < 0 && creditCol < 0)) return emptyList()
-        return lines.drop(1).mapNotNull { r ->
-            fun at(i: Int) = if (i in r.indices) r[i].trim() else ""
-            fun number(s: String) = s.replace(Regex("""[^0-9.\-]"""), "").toBigDecimalOrNull()
-            val d = date(at(dateCol)) ?: return@mapNotNull null
-            val type =
-                at(typeCol).lowercase(Locale.ROOT).let { t ->
-                    TxType.entries.firstOrNull { it.name.lowercase(Locale.ROOT) == t }
-                }
-            val amount =
-                when {
-                    amountCol >= 0 -> number(at(amountCol))
-                    else -> {
-                        val debit = number(at(debitCol))?.takeIf { it.signum() != 0 }
-                        val credit = number(at(creditCol))?.takeIf { it.signum() != 0 }
-                        debit?.abs()?.negate() ?: credit
-                    }
-                } ?: return@mapNotNull null
-            if (amount.signum() == 0) return@mapNotNull null
-            ImportRow(
-                d,
-                amount,
-                at(currencyCol).ifEmpty { null },
-                at(payeeCol),
-                at(categoryCol).ifEmpty { null },
-                at(accountCol).ifEmpty { null },
-                at(noteCol),
-                type,
-            )
+        val category = column(h, "category")
+        val account = column(h, "account", "wallet")
+        val note = column(h, "note", "notes", "memo", "comment")
+        val currency = column(h, "currency")
+        val type = column(h, "type")
+
+        val readable: Boolean
+            get() = date >= 0 && maxOf(amount, debit, credit) >= 0
+    }
+
+    private class CsvReader(private val text: String, private val delimiter: Char) {
+        private val rows = mutableListOf<List<String>>()
+        private var row = mutableListOf<String>()
+        private val cell = StringBuilder()
+        private var quoted = false
+
+        fun read(): List<List<String>> {
+            var i = 0
+            while (i < text.length) i += step(text[i], text.getOrNull(i + 1))
+            endRow()
+            return rows
+        }
+
+        /** Takes [c], and [next] when they belong together; returns how many it used. */
+        private fun step(c: Char, next: Char?): Int =
+            if (quoted) quotedStep(c, next) else plainStep(c, next)
+
+        private fun quotedStep(c: Char, next: Char?): Int =
+            when {
+                c == '"' && next == '"' -> 2.also { cell.append('"') }
+                c == '"' -> 1.also { quoted = false }
+                else -> 1.also { cell.append(c) }
+            }
+
+        private fun plainStep(c: Char, next: Char?): Int =
+            when {
+                c == '"' -> 1.also { quoted = true }
+                c == delimiter -> 1.also { endCell() }
+                c == '\r' && next == '\n' -> 2.also { endRow() }
+                c == '\n' || c == '\r' -> 1.also { endRow() }
+                else -> 1.also { cell.append(c) }
+            }
+
+        private fun endCell() {
+            row += cell.toString()
+            cell.clear()
+        }
+
+        private fun endRow() {
+            endCell()
+            if (row.any { it.isNotBlank() }) rows += row
+            row = mutableListOf()
         }
     }
 }

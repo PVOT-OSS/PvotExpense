@@ -83,4 +83,13 @@ class DataTest {
         assertEquals("50000.00", rows[1].amount.toPlainString())
         assertEquals(LocalDate.parse("2026-11-03"), rows[1].date)
     }
+
+    @Test
+    fun csvKeepsQuotedDelimitersQuotesAndLineBreaks() {
+        val text = "a,b\r\n\"x, y\",\"say \"\"hi\"\"\"\r\n\r\n\"two\nlines\",z"
+        assertEquals(
+            listOf(listOf("a", "b"), listOf("x, y", "say \"hi\""), listOf("two\nlines", "z")),
+            Csv.parseLines(text),
+        )
+    }
 }
