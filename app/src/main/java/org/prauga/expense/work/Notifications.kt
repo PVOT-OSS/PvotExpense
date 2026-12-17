@@ -55,7 +55,8 @@ object Notifications {
 
     private fun allowed(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED || Build.VERSION.SDK_INT < 33
+            PackageManager.PERMISSION_GRANTED ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
 
     fun captured(context: Context, tx: Transaction) {
         if (!allowed(context)) return
@@ -78,7 +79,9 @@ object Notifications {
                 .build()
         try {
             NotificationManagerCompat.from(context).notify(tx.id.hashCode(), n)
-        } catch (_: SecurityException) {}
+        } catch (_: SecurityException) {
+            // Permission revoked since allowed(); there is nothing to show.
+        }
     }
 
     fun billDue(context: Context, schedule: Schedule, due: LocalDate) {
@@ -95,6 +98,8 @@ object Notifications {
                 .build()
         try {
             NotificationManagerCompat.from(context).notify(schedule.id.hashCode(), n)
-        } catch (_: SecurityException) {}
+        } catch (_: SecurityException) {
+            // Permission revoked since allowed(); there is nothing to show.
+        }
     }
 }

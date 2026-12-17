@@ -17,7 +17,7 @@ class QuickAddTileService : TileService() {
             Intent(this, MainActivity::class.java)
                 .setAction(MainActivity.ACTION_QUICK_ADD)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (Build.VERSION.SDK_INT >= 34) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startActivityAndCollapse(
                 PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
             )

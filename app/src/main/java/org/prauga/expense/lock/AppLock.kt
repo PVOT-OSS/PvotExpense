@@ -13,7 +13,7 @@ object AppLock {
     /** Asks for a fingerprint, face or the screen lock; [onUnlocked] runs on success. */
     fun prompt(activity: Activity, title: String, onUnlocked: () -> Unit) {
         val builder = BiometricPrompt.Builder(activity).setTitle(title)
-        if (Build.VERSION.SDK_INT >= 30) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             builder.setAllowedAuthenticators(
                 Authenticators.BIOMETRIC_WEAK or Authenticators.DEVICE_CREDENTIAL
             )

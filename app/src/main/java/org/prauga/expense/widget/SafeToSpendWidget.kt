@@ -5,6 +5,7 @@ package org.prauga.expense.widget
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -65,72 +66,85 @@ class SafeToSpendWidget : GlanceAppWidget() {
         val add = Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_QUICK_ADD)
         provideContent {
             GlanceTheme {
-                Box(
-                    GlanceModifier.fillMaxSize()
-                        .background(GlanceTheme.colors.widgetBackground)
-                        .cornerRadius(24.dp)
-                        .padding(16.dp)
-                        .clickable(actionStartActivity(open))
-                ) {
-                    Row(
-                        GlanceModifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(GlanceModifier.defaultWeight()) {
-                            Text(
-                                context.getString(R.string.widget_label),
-                                style =
-                                    TextStyle(
-                                        color = GlanceTheme.colors.onSurfaceVariant,
-                                        fontSize = 13.sp,
-                                    ),
-                            )
-                            Text(
-                                amount,
-                                style =
-                                    TextStyle(
-                                        color = GlanceTheme.colors.onSurface,
-                                        fontSize = 28.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                maxLines = 1,
-                            )
-                            Text(
-                                context.getString(R.string.widget_per_day),
-                                style =
-                                    TextStyle(
-                                        color = GlanceTheme.colors.onSurfaceVariant,
-                                        fontSize = 13.sp,
-                                    ),
-                            )
-                        }
-                        Spacer(GlanceModifier.size(8.dp))
-                        Box(
-                            GlanceModifier.size(48.dp)
-                                .background(GlanceTheme.colors.primary)
-                                .cornerRadius(24.dp)
-                                .clickable(actionStartActivity(add)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                ImageProvider(R.drawable.ic_plus),
-                                context.getString(R.string.tile_label),
-                                colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
-                            )
-                        }
-                    }
-                }
+                SafeToSpend(
+                    label = context.getString(R.string.widget_label),
+                    amount = amount,
+                    perDay = context.getString(R.string.widget_per_day),
+                    addLabel = context.getString(R.string.tile_label),
+                    open = open,
+                    add = add,
+                )
             }
         }
     }
 
     companion object {
-        suspend fun refresh(context: Context) {
-            runCatching { SafeToSpendWidget().updateAll(context) }
-        }
+        suspend fun refresh(context: Context) = SafeToSpendWidget().updateAll(context)
     }
 }
 
 class SafeToSpendWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SafeToSpendWidget()
+}
+
+@Composable
+private fun SafeToSpend(
+    label: String,
+    amount: String,
+    perDay: String,
+    addLabel: String,
+    open: Intent,
+    add: Intent,
+) {
+    Box(
+        GlanceModifier.fillMaxSize()
+            .background(GlanceTheme.colors.widgetBackground)
+            .cornerRadius(24.dp)
+            .padding(16.dp)
+            .clickable(actionStartActivity(open))
+    ) {
+        Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Column(GlanceModifier.defaultWeight()) {
+                Caption(label)
+                Text(
+                    amount,
+                    style =
+                        TextStyle(
+                            color = GlanceTheme.colors.onSurface,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    maxLines = 1,
+                )
+                Caption(perDay)
+            }
+            Spacer(GlanceModifier.size(8.dp))
+            AddButton(addLabel, add)
+        }
+    }
+}
+
+@Composable
+private fun Caption(text: String) {
+    Text(
+        text,
+        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp),
+    )
+}
+
+@Composable
+private fun AddButton(label: String, add: Intent) {
+    Box(
+        GlanceModifier.size(48.dp)
+            .background(GlanceTheme.colors.primary)
+            .cornerRadius(24.dp)
+            .clickable(actionStartActivity(add)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            ImageProvider(R.drawable.ic_plus),
+            label,
+            colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary),
+        )
+    }
 }
