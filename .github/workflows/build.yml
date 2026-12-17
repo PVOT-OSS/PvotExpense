@@ -7,15 +7,15 @@ on:
   workflow_dispatch:
   pull_request:
     branches:
-      - master
+      - main
   push:
     branches:
-      - master
+      - main
 
 jobs:
   android:
     uses: PVOT-OSS/workflows/.github/workflows/android-build.yml@main
     with:
       java-version: '21'
-      gradle-tasks: 'assembleDebug assembleRelease test lint'
+      gradle-tasks: spotlessCheck detekt dependencyGuard :quality:konsist:test lintFdroidDebug lintPlayDebug test assembleDebug assembleRelease
       upload-artifacts: true

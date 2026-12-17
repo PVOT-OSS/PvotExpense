@@ -41,4 +41,6 @@ include(":core:capture")
 
 include(":core:data")
 
+include(":quality:konsist")
+
 providers.gradleProperty("pvotLibDir").orNull?.let { includeBuild(it) }

@@ -2,10 +2,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
 plugins {
-    alias(libs.plugins.ledger.android.application)
-    alias(libs.plugins.ledger.android.compose)
+    alias(libs.plugins.pvot.android.application)
+    alias(libs.plugins.pvot.android.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.dependency.guard)
 }
+
+dependencyGuard {
+    configuration("fdroidReleaseRuntimeClasspath") { tree = true }
+    configuration("playReleaseRuntimeClasspath") { tree = true }
+}
+
+// The baselines record PvotLib from Maven; a source build through pvotLibDir resolves differently.
+val pvotLibFromSource = providers.gradleProperty("pvotLibDir").isPresent
+
+tasks
+    .matching { it.name.startsWith("dependencyGuard") || it.name.startsWith("dependencyTreeDiff") }
+    .configureEach { enabled = !pvotLibFromSource }
 
 val versionMajor = 1
 val versionMinor = 0
@@ -18,11 +31,6 @@ android {
         applicationId = "org.prauga.expense"
         versionCode = versionMajor * 10000 + versionMinor * 100 + versionPatch
         versionName = "$versionMajor.$versionMinor.$versionPatch"
-    }
-
-    dependenciesInfo {
-        includeInApk = false
-        includeInBundle = false
     }
 
     flavorDimensions += "store"

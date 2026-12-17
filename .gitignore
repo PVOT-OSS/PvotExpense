@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 *.iml
+.claude/
 .gradle
-/local.properties
-/.claude
-/.idea
+.idea
+.kotlin
 .DS_Store
-/build
-/captures
 .externalNativeBuild
 .cxx
+build/
+captures/
 local.properties
+gradle/gradle-daemon-jvm.properties

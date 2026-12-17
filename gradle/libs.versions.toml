@@ -22,6 +22,12 @@ datastore = "1.2.1"
 pvot = "1.0.0"
 glance = "1.2.0"
 work = "2.12.0"
+ktfmt = "0.64"
+spotless = "8.11.0"
+detekt = "2.0.0-alpha.6"
+composeRules = "0.6.8"
+dependencyGuard = "0.5.0"
+konsist = "0.18.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -60,6 +66,11 @@ pvot-core-ui = { group = "com.prauga.pvot", name = "core-ui", version.ref = "pvo
 pvot-design-system = { group = "com.prauga.pvot", name = "design-system", version.ref = "pvot" }
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
 compose-gradlePlugin = { group = "org.jetbrains.kotlin", name = "compose-compiler-gradle-plugin", version.ref = "kotlin" }
+kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
+spotless-gradlePlugin = { group = "com.diffplug.spotless", name = "spotless-plugin-gradle", version.ref = "spotless" }
+detekt-gradlePlugin = { group = "dev.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
+compose-rules-detekt = { group = "io.nlopez.compose.rules", name = "detekt", version.ref = "composeRules" }
+konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -68,6 +79,14 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 room = { id = "androidx.room", version.ref = "room" }
-ledger-android-application = { id = "ledger.android.application" }
-ledger-android-compose = { id = "ledger.android.compose" }
-ledger-android-library = { id = "ledger.android.library" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
+dependency-guard = { id = "com.dropbox.dependency-guard", version.ref = "dependencyGuard" }
+pvot-android-application = { id = "pvot.android.application" }
+pvot-android-library = { id = "pvot.android.library" }
+pvot-android-compose = { id = "pvot.android.compose" }
+pvot-hilt = { id = "pvot.hilt" }
+pvot-jvm-library = { id = "pvot.jvm.library" }
+pvot-quality-spotless = { id = "pvot.quality.spotless" }
+pvot-quality-detekt = { id = "pvot.quality.detekt" }
