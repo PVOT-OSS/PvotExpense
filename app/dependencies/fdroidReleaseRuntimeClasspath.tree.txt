@@ -1017,4 +1017,7 @@
 |    +--- androidx.glance:glance-appwidget:1.2.0 (c)
 |    +--- androidx.glance:glance-appwidget-proto:1.2.0 (c)
 |    \--- androidx.glance:glance-appwidget-external-protobuf:1.2.0 (c)
-\--- androidx.work:work-runtime-ktx:2.12.0 (*)
++--- androidx.work:work-runtime-ktx:2.12.0 (*)
+\--- org.jetbrains.kotlinx:kotlinx-collections-immutable:0.4.0
+     \--- org.jetbrains.kotlinx:kotlinx-collections-immutable-jvm:0.4.0
+          \--- org.jetbrains.kotlin:kotlin-stdlib:2.1.20 -> 2.4.21 (*)
