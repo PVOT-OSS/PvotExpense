@@ -113,13 +113,12 @@ object PaymentParser {
                 ?: BARE_AMOUNT.find(withoutBalance)?.let { fallbackCurrency to it.groupValues[1] }
                 ?: return null
         val minor = amountMinor(amount.second, amount.first) ?: return null
-        val balance =
-            balanceMatch?.let {
-                amountMinor(
-                    it.groupValues[5],
-                    currencyCode(it.groupValues[4].ifEmpty { null }, amount.first),
-                )
-            }
+        val balance = balanceMatch?.let {
+            amountMinor(
+                it.groupValues[5],
+                currencyCode(it.groupValues[4].ifEmpty { null }, amount.first),
+            )
+        }
         val head =
             TAIL.find(withoutBalance)?.let { withoutBalance.substring(0, it.range.first) }
                 ?: withoutBalance

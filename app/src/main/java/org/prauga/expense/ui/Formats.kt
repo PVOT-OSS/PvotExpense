@@ -66,9 +66,10 @@ object Formats {
 
     fun relative(millis: Long): String = DateUtils.getRelativeTimeSpanString(millis).toString()
 
-    fun currencyName(code: String): String =
-        runCatching { Currency.getInstance(code).getDisplayName(Locale.getDefault()) }
-            .getOrDefault(code)
+    fun currencyName(code: String): String = runCatching {
+        Currency.getInstance(code).getDisplayName(Locale.getDefault())
+    }
+        .getOrDefault(code)
 }
 
 @Composable

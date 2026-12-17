@@ -143,10 +143,9 @@ object Csv {
         return null
     }
 
-    private fun column(header: List<String>, vararg names: String): Int =
-        header.indexOfFirst { h ->
-            names.any { h.trim().lowercase(Locale.ROOT).replace(' ', '_') == it }
-        }
+    private fun column(header: List<String>, vararg names: String): Int = header.indexOfFirst { h ->
+        names.any { h.trim().lowercase(Locale.ROOT).replace(' ', '_') == it }
+    }
 
     /**
      * Reads a CSV with a header row. Recognises our own export and the usual columns of other apps

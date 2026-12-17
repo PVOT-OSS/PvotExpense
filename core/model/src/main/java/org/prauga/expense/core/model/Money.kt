@@ -43,10 +43,11 @@ data class Money(val minor: Long, val currency: String) : Comparable<Money> {
         fun parse(text: String, currency: String): Money? =
             text.replace(",", "").trim().toBigDecimalOrNull()?.let { of(it, currency) }
 
-        fun exponentOf(currency: String): Int =
-            runCatching { Currency.getInstance(currency).defaultFractionDigits }
-                .getOrDefault(2)
-                .coerceAtLeast(0)
+        fun exponentOf(currency: String): Int = runCatching {
+            Currency.getInstance(currency).defaultFractionDigits
+        }
+            .getOrDefault(2)
+            .coerceAtLeast(0)
     }
 }
 

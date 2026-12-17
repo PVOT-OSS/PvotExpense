@@ -54,8 +54,9 @@ data class LedgerData(
     fun category(id: String?): Category? = categories.firstOrNull { it.id == id }
 
     fun converter(base: String): Converter {
-        val table =
-            rates.associate { it.currency to (it.perBase.toBigDecimalOrNull() ?: BigDecimal.ONE) }
+        val table = rates.associate {
+            it.currency to (it.perBase.toBigDecimalOrNull() ?: BigDecimal.ONE)
+        }
         return Converter { minor, currency ->
             if (currency == base) minor
             else {
@@ -300,54 +301,53 @@ class LedgerRepository(
     suspend fun import(rows: List<ImportRow>, base: String, zone: ZoneId): Int {
         val accounts = dao.accountsNow().toMutableList()
         val categories = dao.categoriesNow().toMutableList()
-        val txs =
-            rows.map { r ->
-                val currency = r.currency?.uppercase(Locale.ROOT) ?: base
-                val account =
-                    r.account?.let { name ->
-                        accounts.firstOrNull { it.name.equals(name, true) }
-                            ?: Account(
+        val txs = rows.map { r ->
+            val currency = r.currency?.uppercase(Locale.ROOT) ?: base
+            val account =
+                r.account?.let { name ->
+                    accounts.firstOrNull { it.name.equals(name, true) }
+                        ?: Account(
+                                name = name,
+                                type = AccountType.BANK,
+                                currency = currency,
+                                updatedAt = clock(),
+                            )
+                            .also {
+                                accounts += it
+                                dao.upsertAccounts(it)
+                            }
+                } ?: defaultAccount(accounts)
+            val type = r.type ?: if (r.amount.signum() < 0) TxType.EXPENSE else TxType.INCOME
+            val kind = if (type == TxType.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
+            val category =
+                r.category
+                    ?.takeIf { type != TxType.TRANSFER }
+                    ?.let { name ->
+                        categories.firstOrNull { it.name.equals(name, true) && it.kind == kind }
+                            ?: Category(
                                     name = name,
-                                    type = AccountType.BANK,
-                                    currency = currency,
+                                    kind = kind,
+                                    color = categories.size,
                                     updatedAt = clock(),
                                 )
                                 .also {
-                                    accounts += it
-                                    dao.upsertAccounts(it)
+                                    categories += it
+                                    dao.upsertCategories(it)
                                 }
-                    } ?: defaultAccount(accounts)
-                val type = r.type ?: if (r.amount.signum() < 0) TxType.EXPENSE else TxType.INCOME
-                val kind = if (type == TxType.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
-                val category =
-                    r.category
-                        ?.takeIf { type != TxType.TRANSFER }
-                        ?.let { name ->
-                            categories.firstOrNull { it.name.equals(name, true) && it.kind == kind }
-                                ?: Category(
-                                        name = name,
-                                        kind = kind,
-                                        color = categories.size,
-                                        updatedAt = clock(),
-                                    )
-                                    .also {
-                                        categories += it
-                                        dao.upsertCategories(it)
-                                    }
-                        }
-                Transaction(
-                    type = type,
-                    source = TxSource.IMPORT,
-                    occurredAt = r.date.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(),
-                    accountId = account.id,
-                    amountMinor = Money.of(r.amount.abs(), account.currency).minor,
-                    currency = account.currency,
-                    categoryId = category?.id,
-                    payee = Payees.display(r.payee),
-                    note = r.note,
-                    updatedAt = clock(),
-                )
-            }
+                    }
+            Transaction(
+                type = type,
+                source = TxSource.IMPORT,
+                occurredAt = r.date.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(),
+                accountId = account.id,
+                amountMinor = Money.of(r.amount.abs(), account.currency).minor,
+                currency = account.currency,
+                categoryId = category?.id,
+                payee = Payees.display(r.payee),
+                note = r.note,
+                updatedAt = clock(),
+            )
+        }
         dao.upsertTransactions(*txs.toTypedArray())
         dao.upsertRules(*Rules.learnAll(txs, dao.rulesNow(), clock()).toTypedArray())
         return txs.size

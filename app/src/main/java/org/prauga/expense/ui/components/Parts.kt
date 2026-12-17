@@ -122,25 +122,18 @@ fun TxRow(
             category != null -> category.name
             else -> stringResource(R.string.no_category)
         }
-    val details =
-        buildList {
-                if (tx.type == TxType.TRANSFER) {
-                    add(
-                        "${account?.name.orEmpty()} → ${data.account(tx.toAccountId)?.name.orEmpty()}"
-                    )
-                } else {
-                    add(category?.name ?: stringResource(R.string.no_category))
-                    account?.let { add(it.name) }
-                }
-                if (showDate)
-                    add(
-                        Formats.shortDate(
-                            Instant.ofEpochMilli(tx.occurredAt).atZone(zone).toLocalDate()
-                        )
-                    )
-                else if (tx.source != TxSource.IMPORT) add(Formats.time(tx.occurredAt, zone))
-            }
-            .joinToString(" · ")
+    val details = buildList {
+        if (tx.type == TxType.TRANSFER) {
+            add("${account?.name.orEmpty()} → ${data.account(tx.toAccountId)?.name.orEmpty()}")
+        } else {
+            add(category?.name ?: stringResource(R.string.no_category))
+            account?.let { add(it.name) }
+        }
+        if (showDate)
+            add(Formats.shortDate(Instant.ofEpochMilli(tx.occurredAt).atZone(zone).toLocalDate()))
+        else if (tx.source != TxSource.IMPORT) add(Formats.time(tx.occurredAt, zone))
+    }
+        .joinToString(" · ")
     PvotListRow(
         title = title,
         supportingText = details,

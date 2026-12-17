@@ -74,8 +74,10 @@ fun EditAccountScreen(
     var archived by rememberSaveable { mutableStateOf(existing?.archived ?: false) }
     var pickingType by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val validCurrency =
-        runCatching { Currency.getInstance(currency.uppercase(Locale.ROOT)) }.isSuccess
+    val validCurrency = runCatching {
+        Currency.getInstance(currency.uppercase(Locale.ROOT))
+    }
+        .isSuccess
 
     SubScreen(
         title =

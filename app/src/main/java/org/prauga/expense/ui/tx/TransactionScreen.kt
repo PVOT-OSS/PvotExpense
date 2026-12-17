@@ -86,8 +86,9 @@ fun TransactionScreen(
     var categoryId by rememberSaveable { mutableStateOf(start?.categoryId) }
     var payee by rememberSaveable { mutableStateOf(start?.payee.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(start?.note.orEmpty()) }
-    val originalDate =
-        start?.let { Instant.ofEpochMilli(it.occurredAt).atZone(state.zone).toLocalDate() }
+    val originalDate = start?.let {
+        Instant.ofEpochMilli(it.occurredAt).atZone(state.zone).toLocalDate()
+    }
     var date by rememberSaveable { mutableStateOf(originalDate ?: state.today) }
     var picker by remember { mutableStateOf<Picker?>(null) }
     var pickingDate by remember { mutableStateOf(false) }
@@ -333,15 +334,14 @@ fun TransactionScreen(
         }
     }
 
-    val accountChoices =
-        accounts.map {
-            Choice(
-                it.id,
-                it.name,
-                "${stringResource(it.type.label())} · ${it.currency}",
-                it.type.icon(),
-            )
-        }
+    val accountChoices = accounts.map {
+        Choice(
+            it.id,
+            it.name,
+            "${stringResource(it.type.label())} · ${it.currency}",
+            it.type.icon(),
+        )
+    }
     PickerSheet(
         picker == Picker.ACCOUNT,
         stringResource(R.string.account),

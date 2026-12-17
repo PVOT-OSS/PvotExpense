@@ -45,7 +45,9 @@ fun InboxScreen(state: AppState, vm: AppViewModel, onOpen: (String) -> Unit, onB
                 PvotEmptyContent(
                     message = stringResource(R.string.empty_inbox),
                     modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
-                    icon = { Icon(painterResource(R.drawable.ic_inbox), contentDescription = null) },
+                    icon = {
+                        Icon(painterResource(R.drawable.ic_inbox), contentDescription = null)
+                    },
                 )
             }
         }

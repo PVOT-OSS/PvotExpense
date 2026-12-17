@@ -111,8 +111,9 @@ class SettingsStore(private val context: Context) {
         val ONBOARDED = booleanPreferencesKey("onboarded")
         val SMS_CURSOR = longPreferencesKey("sms_cursor")
 
-        fun defaultCurrency(): String =
-            runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }
-                .getOrDefault("INR")
+        fun defaultCurrency(): String = runCatching {
+            Currency.getInstance(Locale.getDefault()).currencyCode
+        }
+            .getOrDefault("INR")
     }
 }

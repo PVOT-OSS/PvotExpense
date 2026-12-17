@@ -85,10 +85,9 @@ val CURRENCIES =
         "MXN",
     )
 
-private fun granted(context: Context, permissions: Array<String>) =
-    permissions.all {
-        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-    }
+private fun granted(context: Context, permissions: Array<String>) = permissions.all {
+    ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+}
 
 private fun listenerEnabled(context: Context) =
     NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)

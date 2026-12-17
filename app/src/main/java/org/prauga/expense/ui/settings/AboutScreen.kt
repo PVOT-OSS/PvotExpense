@@ -15,10 +15,11 @@ import org.prauga.expense.ui.components.SubScreen
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val version =
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-            .getOrNull()
-            .orEmpty()
+    val version = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }
+        .getOrNull()
+        .orEmpty()
     SubScreen(stringResource(R.string.about), onBack) {
         item {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)

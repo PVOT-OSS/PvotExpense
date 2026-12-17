@@ -190,10 +190,9 @@ fun AccountScreen(id: String, state: AppState, vm: AppViewModel, nav: Nav) {
         item("rec") {
             PvotListGroup {
                 item {
-                    val d =
-                        checkpoint?.let {
-                            drift(account, state.data.confirmed, it.at, it.balanceMinor)
-                        }
+                    val d = checkpoint?.let {
+                        drift(account, state.data.confirmed, it.at, it.balanceMinor)
+                    }
                     PvotListRow(
                         title =
                             when {
