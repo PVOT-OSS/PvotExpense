@@ -17,6 +17,7 @@ import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.prauga.expense.core.ledger.Period
 
 data class Settings(
     val baseCurrency: String,
@@ -35,6 +36,7 @@ data class Settings(
 
 private val Context.store by preferencesDataStore("settings")
 
+@Suppress("TooManyFunctions") // One setter per preference key.
 class SettingsStore(private val context: Context) {
     private val keystore = Keystore("ledger_backup")
 
@@ -61,7 +63,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setBaseCurrency(code: String) = context.store.edit { it[BASE] = code }
 
     suspend fun setMonthStartDay(day: Int) =
-        context.store.edit { it[START_DAY] = day.coerceIn(1, 28) }
+        context.store.edit { it[START_DAY] = day.coerceIn(1, Period.LAST_START_DAY) }
 
     suspend fun setLock(on: Boolean) = context.store.edit { it[LOCK] = on }
 

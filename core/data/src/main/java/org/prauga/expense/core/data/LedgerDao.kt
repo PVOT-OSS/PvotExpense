@@ -17,6 +17,8 @@ import org.prauga.expense.core.model.Rule
 import org.prauga.expense.core.model.Schedule
 import org.prauga.expense.core.model.Transaction
 
+// One method per query or table; splitting the DAO per table would only spread the snapshot.
+@Suppress("TooManyFunctions")
 @Dao
 interface LedgerDao {
     @Query("SELECT * FROM accounts WHERE deleted = 0 ORDER BY archived, sort, name")

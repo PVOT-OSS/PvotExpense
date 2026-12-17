@@ -27,8 +27,11 @@ data class Period(val start: LocalDate, val endExclusive: LocalDate) {
     fun next(startDay: Int): Period = containing(endExclusive, startDay)
 
     companion object {
+        /** The latest start day that every month has. */
+        const val LAST_START_DAY = 28
+
         fun containing(date: LocalDate, startDay: Int): Period {
-            val day = startDay.coerceIn(1, 28)
+            val day = startDay.coerceIn(1, LAST_START_DAY)
             val start =
                 if (date.dayOfMonth >= day) date.withDayOfMonth(day)
                 else date.minusMonths(1).withDayOfMonth(day)

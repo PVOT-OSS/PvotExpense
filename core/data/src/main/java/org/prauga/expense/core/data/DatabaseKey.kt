@@ -29,7 +29,7 @@ class Keystore(private val alias: String) {
                 )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
+                .setKeySize(KEY_BITS)
                 .build()
         )
         return generator.generateKey()
@@ -42,7 +42,7 @@ class Keystore(private val alias: String) {
 
     fun unwrap(wrapped: ByteArray): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, wrapped, 0, IV_SIZE))
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, wrapped, 0, IV_SIZE))
         return cipher.doFinal(wrapped, IV_SIZE, wrapped.size - IV_SIZE)
     }
 
@@ -50,6 +50,8 @@ class Keystore(private val alias: String) {
         const val PROVIDER = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_SIZE = 12
+        const val KEY_BITS = 256
+        const val TAG_BITS = 128
     }
 }
 

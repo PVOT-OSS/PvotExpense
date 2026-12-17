@@ -25,20 +25,25 @@ object BackupCrypto {
     private val MAGIC = "LEDGER".toByteArray()
     private const val VERSION: Byte = 1
     private const val ITERATIONS = 310_000
+    private const val SALT_SIZE = 16
+    private const val IV_SIZE = 12
+    private const val TAG_BITS = 128
 
     fun encrypt(json: String, passphrase: CharArray, iterations: Int = ITERATIONS): ByteArray {
         val random = SecureRandom()
-        val salt = ByteArray(16).also(random::nextBytes)
-        val iv = ByteArray(12).also(random::nextBytes)
+        val salt = ByteArray(SALT_SIZE).also(random::nextBytes)
+        val iv = ByteArray(IV_SIZE).also(random::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(
             Cipher.ENCRYPT_MODE,
             derive(passphrase, salt, iterations),
-            GCMParameterSpec(128, iv),
+            GCMParameterSpec(TAG_BITS, iv),
         )
         cipher.updateAAD(MAGIC)
         val body = cipher.doFinal(gzip(json.toByteArray()))
-        return ByteBuffer.allocate(MAGIC.size + 1 + 4 + salt.size + iv.size + body.size)
+        return ByteBuffer.allocate(
+                MAGIC.size + Byte.SIZE_BYTES + Int.SIZE_BYTES + salt.size + iv.size + body.size
+            )
             .put(MAGIC)
             .put(VERSION)
             .putInt(iterations)
@@ -53,14 +58,14 @@ object BackupCrypto {
         val magic = ByteArray(MAGIC.size).also { buf.get(it) }
         require(magic.contentEquals(MAGIC) && buf.get() == VERSION) { "Not a Ledger backup" }
         val iterations = buf.getInt()
-        val salt = ByteArray(16).also { buf.get(it) }
-        val iv = ByteArray(12).also { buf.get(it) }
+        val salt = ByteArray(SALT_SIZE).also { buf.get(it) }
+        val iv = ByteArray(IV_SIZE).also { buf.get(it) }
         val body = ByteArray(buf.remaining()).also { buf.get(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(
             Cipher.DECRYPT_MODE,
             derive(passphrase, salt, iterations),
-            GCMParameterSpec(128, iv),
+            GCMParameterSpec(TAG_BITS, iv),
         )
         cipher.updateAAD(MAGIC)
         val plain =
