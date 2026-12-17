@@ -4,6 +4,7 @@
 package org.prauga.expense.core.capture
 
 import java.math.BigDecimal
+import java.time.DateTimeException
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Month
@@ -22,6 +23,20 @@ data class QuickEntry(
     val toAccountHint: String?,
     val date: LocalDate,
 )
+
+private const val SIGN = 1
+private const val PREFIX = 2
+private const val DIGITS = 3
+private const val UNIT = 4
+private const val SUFFIX = 5
+private const val ABBREVIATION = 3
+private const val MAX_DAY_OF_MONTH = 31
+private const val MONTHS_IN_YEAR = 12
+private const val CENTURY = 100
+private const val CURRENT_CENTURY = 2000
+private const val THOUSAND = 1_000L
+private const val LAKH = 100_000L
+private const val CRORE = 10_000_000L
 
 /**
  * Reads one line like "250 lunch with ravi #food @hdfc yesterday", "+50k salary", "$12.50 coffee"
@@ -47,104 +62,141 @@ object QuickAddParser {
             "dividend",
             "cashback",
         )
-    private val MONTHS = Month.entries.associateBy { it.name.take(3).lowercase(Locale.ROOT) }
-    private val DAYS = DayOfWeek.entries.associateBy { it.name.take(3).lowercase(Locale.ROOT) }
+    private val MONTHS =
+        Month.entries.associateBy { it.name.take(ABBREVIATION).lowercase(Locale.ROOT) }
+    private val DAYS =
+        DayOfWeek.entries.associateBy { it.name.take(ABBREVIATION).lowercase(Locale.ROOT) }
     private val SLASH_DATE = Regex("""^(\d{1,2})[/\-.](\d{1,2})(?:[/\-.](\d{2,4}))?$""")
+    private val MULTIPLIERS =
+        mapOf(
+            "k" to BigDecimal.valueOf(THOUSAND),
+            "l" to BigDecimal.valueOf(LAKH),
+            "lakh" to BigDecimal.valueOf(LAKH),
+            "cr" to BigDecimal.valueOf(CRORE),
+        )
 
     fun parse(text: String, today: LocalDate, defaultCurrency: String): QuickEntry {
-        val words = text.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }.toMutableList()
-        var amount: BigDecimal? = null
-        var currency: String? = null
-        var sign: String? = null
-        var category: String? = null
-        val accounts = mutableListOf<String>()
-        var transfer = false
-        var date = today
-        val rest = mutableListOf<String>()
+        val words = text.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
+        val line = Line(today, defaultCurrency)
         var i = 0
-        while (i < words.size) {
-            val w = words[i]
-            val lower = w.lowercase(Locale.ROOT)
-            val m = AMOUNT.matchEntire(w)
-            when {
-                amount == null && m != null -> {
-                    sign = m.groupValues[1].ifEmpty { null }
-                    currency =
-                        (m.groupValues[2].ifEmpty { m.groupValues[5] })
-                            .ifEmpty { null }
-                            ?.let { currencyCode(it, defaultCurrency) }
-                    val base = m.groupValues[3].replace(",", "").toBigDecimal()
-                    amount =
-                        when (m.groupValues[4].lowercase(Locale.ROOT)) {
-                            "k" -> base * BigDecimal(1_000)
-                            "l",
-                            "lakh" -> base * BigDecimal(100_000)
-                            "cr" -> base * BigDecimal(10_000_000)
-                            else -> base
-                        }
-                    if (currency == null && i + 1 < words.size && CODE.matches(words[i + 1])) {
-                        currency = currencyCode(words[i + 1], defaultCurrency)
-                        i++
-                    }
+        while (i < words.size) i += line.read(words[i], words.getOrNull(i + 1))
+        return line.entry()
+    }
+
+    private class Line(private val today: LocalDate, private val defaultCurrency: String) {
+        private var amount: BigDecimal? = null
+        private var currency: String? = null
+        private var sign: String? = null
+        private var category: String? = null
+        private val accounts = mutableListOf<String>()
+        private var transfer = false
+        private var date = today
+        private val rest = mutableListOf<String>()
+
+        /** Reads [word], and [next] when it belongs to it; returns how many words it used. */
+        fun read(word: String, next: String?): Int {
+            val lower = word.lowercase(Locale.ROOT)
+            val amountMatch = AMOUNT.matchEntire(word)
+            return when {
+                amount == null && amountMatch != null -> readAmount(amountMatch, next)
+                amount == null && CODE.matches(word) && next != null && AMOUNT.matches(next) -> {
+                    currency = currencyCode(word, defaultCurrency)
+                    1
                 }
-                amount == null &&
-                    CODE.matches(w) &&
-                    i + 1 < words.size &&
-                    AMOUNT.matches(words[i + 1]) -> currency = currencyCode(w, defaultCurrency)
-                w.startsWith("#") && w.length > 1 -> category = w.drop(1)
-                w.startsWith("@") && w.length > 1 -> accounts += w.drop(1)
-                w == ">" || lower == "to" && i + 1 < words.size && words[i + 1].startsWith("@") ->
+                word.startsWith("#") && word.length > 1 -> {
+                    category = word.drop(1)
+                    1
+                }
+                word.startsWith("@") && word.length > 1 -> {
+                    accounts += word.drop(1)
+                    1
+                }
+                word == ">" || lower == "to" && next?.startsWith("@") == true -> {
                     transfer = true
+                    1
+                }
+                else -> readDate(word, lower, next)
+            }
+        }
+
+        private fun readAmount(match: MatchResult, next: String?): Int {
+            val groups = match.groupValues
+            sign = groups[SIGN].ifEmpty { null }
+            currency =
+                groups[PREFIX]
+                    .ifEmpty { groups[SUFFIX] }
+                    .ifEmpty { null }
+                    ?.let { currencyCode(it, defaultCurrency) }
+            val base = groups[DIGITS].replace(",", "").toBigDecimal()
+            amount = MULTIPLIERS[groups[UNIT].lowercase(Locale.ROOT)]?.let(base::times) ?: base
+            if (currency != null || next == null || !CODE.matches(next)) return 1
+            currency = currencyCode(next, defaultCurrency)
+            return 2
+        }
+
+        private fun readDate(word: String, lower: String, next: String?): Int {
+            val day = lower.toIntOrNull()?.takeIf { it in 1..MAX_DAY_OF_MONTH }
+            val month = next?.lowercase(Locale.ROOT)?.take(ABBREVIATION)?.let(MONTHS::get)
+            when {
                 lower == "today" -> date = today
                 lower == "yesterday" -> date = today.minusDays(1)
-                DAYS.containsKey(lower.take(3)) &&
-                    (lower.length == 3 ||
-                        DayOfWeek.entries.any { it.name.lowercase(Locale.ROOT) == lower }) ->
+                isWeekday(lower) ->
                     date =
-                        today.with(TemporalAdjusters.previousOrSame(DAYS.getValue(lower.take(3))))
-                SLASH_DATE.matches(w) -> date = slashDate(w, today) ?: date.also { rest += w }
-                lower.toIntOrNull()?.let { it in 1..31 } == true &&
-                    i + 1 < words.size &&
-                    MONTHS.containsKey(words[i + 1].lowercase(Locale.ROOT).take(3)) -> {
-                    date =
-                        pastDate(
-                            MONTHS.getValue(words[i + 1].lowercase(Locale.ROOT).take(3)),
-                            lower.toInt(),
-                            today,
+                        today.with(
+                            TemporalAdjusters.previousOrSame(
+                                DAYS.getValue(lower.take(ABBREVIATION))
+                            )
                         )
-                    i++
+                SLASH_DATE.matches(word) ->
+                    date = slashDate(word, today) ?: date.also { rest += word }
+                day != null && month != null -> {
+                    date = pastDate(month, day, today)
+                    return 2
                 }
-                else -> rest += w
+                else -> rest += word
             }
-            i++
+            return 1
         }
-        val cur = currency ?: defaultCurrency
-        val type =
-            when {
-                transfer && accounts.size >= 2 -> TxType.TRANSFER
-                sign == "+" -> TxType.INCOME
-                rest.any { it.lowercase(Locale.ROOT) in INCOME_WORDS } -> TxType.INCOME
-                else -> TxType.EXPENSE
-            }
-        return QuickEntry(
-            amountMinor = amount?.let { Money.of(it, cur).minor },
-            currency = cur,
-            type = type,
-            payee = rest.joinToString(" ").replaceFirstChar { it.titlecase(Locale.ROOT) },
-            categoryHint = category,
-            accountHint = accounts.firstOrNull(),
-            toAccountHint = if (type == TxType.TRANSFER) accounts[1] else null,
-            date = date,
-        )
+
+        private fun isWeekday(lower: String): Boolean =
+            DAYS.containsKey(lower.take(ABBREVIATION)) &&
+                (lower.length == ABBREVIATION ||
+                    DayOfWeek.entries.any { it.name.lowercase(Locale.ROOT) == lower })
+
+        fun entry(): QuickEntry {
+            val cur = currency ?: defaultCurrency
+            val type =
+                when {
+                    transfer && accounts.size >= 2 -> TxType.TRANSFER
+                    sign == "+" -> TxType.INCOME
+                    rest.any { it.lowercase(Locale.ROOT) in INCOME_WORDS } -> TxType.INCOME
+                    else -> TxType.EXPENSE
+                }
+            return QuickEntry(
+                amountMinor = amount?.let { Money.of(it, cur).minor },
+                currency = cur,
+                type = type,
+                payee = rest.joinToString(" ").replaceFirstChar { it.titlecase(Locale.ROOT) },
+                categoryHint = category,
+                accountHint = accounts.firstOrNull(),
+                toAccountHint = if (type == TxType.TRANSFER) accounts[1] else null,
+                date = date,
+            )
+        }
     }
 
     private fun slashDate(w: String, today: LocalDate): LocalDate? {
-        val (d, m, y) = SLASH_DATE.matchEntire(w)!!.destructured
-        val month = m.toInt().takeIf { it in 1..12 } ?: return null
-        val day = d.toInt()
-        if (y.isEmpty()) return runCatching { pastDate(Month.of(month), day, today) }.getOrNull()
-        val year = y.toInt().let { if (it < 100) 2000 + it else it }
-        return runCatching { LocalDate.of(year, month, day) }.getOrNull()
+        val (d, m, y) = SLASH_DATE.matchEntire(w)?.destructured ?: return null
+        val month = m.toInt().takeIf { it in 1..MONTHS_IN_YEAR }
+        val year = y.toIntOrNull()?.let { if (it < CENTURY) CURRENT_CENTURY + it else it }
+        return month?.let {
+            try {
+                if (year == null) pastDate(Month.of(it), d.toInt(), today)
+                else LocalDate.of(year, it, d.toInt())
+            } catch (_: DateTimeException) {
+                null
+            }
+        }
     }
 
     private fun pastDate(month: Month, day: Int, today: LocalDate): LocalDate {

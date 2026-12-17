@@ -93,26 +93,12 @@ object PaymentParser {
 
     fun parse(text: String, fallbackCurrency: String = "INR"): CapturedPayment? {
         val clean = text.replace(Regex("""\s+"""), " ").trim()
-        if (clean.isEmpty() || IGNORE.containsMatchIn(clean)) return null
-        val debit = DEBIT.find(clean)?.range?.first
-        val credit = CREDIT.find(clean)?.range?.first
-        val type =
-            when {
-                debit == null && credit == null -> return null
-                credit == null -> TxType.EXPENSE
-                debit == null -> TxType.INCOME
-                debit <= credit -> TxType.EXPENSE
-                else -> TxType.INCOME
-            }
+        val type = if (clean.isEmpty() || IGNORE.containsMatchIn(clean)) null else direction(clean)
         val balanceMatch = BALANCE.find(clean)
         val withoutBalance = balanceMatch?.let { clean.removeRange(it.range) } ?: clean
-        val amount =
-            AMOUNT.find(withoutBalance)?.let {
-                currencyCode(it.groupValues[1], fallbackCurrency) to it.groupValues[2]
-            }
-                ?: BARE_AMOUNT.find(withoutBalance)?.let { fallbackCurrency to it.groupValues[1] }
-                ?: return null
-        val minor = amountMinor(amount.second, amount.first) ?: return null
+        val amount = amountOf(withoutBalance, fallbackCurrency)
+        val minor = amount?.let { amountMinor(it.second, it.first) }
+        if (type == null || amount == null || minor == null) return null
         val balance = balanceMatch?.let {
             amountMinor(
                 it.groupValues[5],
@@ -133,17 +119,37 @@ object PaymentParser {
         )
     }
 
-    private fun payee(text: String): String {
-        for (pattern in PAYEE_PATTERNS) {
-            for (m in pattern.findAll(text)) {
-                val candidate =
-                    m.groupValues.last { it.isNotEmpty() }.trim().trim('.', ',', '-', ':', '*')
-                if (candidate.length < 2 || NOT_A_PAYEE.containsMatchIn(candidate)) continue
-                if (candidate.any { it.isDigit() } && candidate.count { it.isLetter() } < 2)
-                    continue
-                return Payees.display(candidate)
-            }
+    /** The first debit or credit word decides; null when there is neither. */
+    private fun direction(text: String): TxType? {
+        val debit = DEBIT.find(text)?.range?.first
+        val credit = CREDIT.find(text)?.range?.first
+        return when {
+            debit == null && credit == null -> null
+            credit == null -> TxType.EXPENSE
+            debit == null -> TxType.INCOME
+            debit <= credit -> TxType.EXPENSE
+            else -> TxType.INCOME
         }
-        return ""
     }
+
+    /** The currency code and the amount as written. */
+    private fun amountOf(text: String, fallbackCurrency: String): Pair<String, String>? =
+        AMOUNT.find(text)?.let {
+            currencyCode(it.groupValues[1], fallbackCurrency) to it.groupValues[2]
+        } ?: BARE_AMOUNT.find(text)?.let { fallbackCurrency to it.groupValues[1] }
+
+    private fun payee(text: String): String =
+        PAYEE_PATTERNS.asSequence()
+            .flatMap { it.findAll(text) }
+            .map { m ->
+                m.groupValues.last { it.isNotEmpty() }.trim().trim('.', ',', '-', ':', '*')
+            }
+            .firstOrNull(::isPayee)
+            ?.let(Payees::display)
+            .orEmpty()
+
+    private fun isPayee(candidate: String): Boolean =
+        candidate.length >= 2 &&
+            !NOT_A_PAYEE.containsMatchIn(candidate) &&
+            (candidate.none { it.isDigit() } || candidate.count { it.isLetter() } >= 2)
 }
