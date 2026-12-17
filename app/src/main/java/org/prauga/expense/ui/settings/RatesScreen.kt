@@ -16,17 +16,23 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.prauga.pvot.designsystem.components.button.PvotButton
 import com.prauga.pvot.designsystem.components.button.PvotButtonStyle
 import com.prauga.pvot.designsystem.components.textfield.PvotTextField
+import kotlinx.collections.immutable.toImmutableList
 import org.prauga.expense.R
 import org.prauga.expense.ui.AppState
-import org.prauga.expense.ui.AppViewModel
 import org.prauga.expense.ui.Formats
+import org.prauga.expense.ui.RateEvent
 import org.prauga.expense.ui.components.Caption
 import org.prauga.expense.ui.components.Choice
 import org.prauga.expense.ui.components.PickerSheet
 import org.prauga.expense.ui.components.SubScreen
 
 @Composable
-fun RatesScreen(state: AppState, vm: AppViewModel, onBack: () -> Unit) {
+fun RatesScreen(
+    state: AppState,
+    onEvent: (RateEvent) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var extra by remember { mutableStateOf(listOf<String>()) }
     var picking by remember { mutableStateOf(false) }
     val currencies =
@@ -34,7 +40,7 @@ fun RatesScreen(state: AppState, vm: AppViewModel, onBack: () -> Unit) {
             .distinct()
             .filter { it != state.base }
             .sorted()
-    SubScreen(stringResource(R.string.exchange_rates), onBack) {
+    SubScreen(stringResource(R.string.exchange_rates), onBack, modifier = modifier) {
         item { Caption(Formats.currencyName(state.base)) }
         currencies.forEach { c ->
             item(c) {
@@ -44,8 +50,8 @@ fun RatesScreen(state: AppState, vm: AppViewModel, onBack: () -> Unit) {
                     text,
                     { v ->
                         text = v
-                        if (v.toBigDecimalOrNull()?.signum() == 1) vm.saveRate(c, v)
-                        else if (v.isEmpty()) vm.deleteRate(c)
+                        if (v.toBigDecimalOrNull()?.signum() == 1) onEvent(RateEvent.Save(c, v))
+                        else if (v.isEmpty()) onEvent(RateEvent.Delete(c))
                     },
                     label = stringResource(R.string.rate_hint, c, state.base),
                     singleLine = true,
@@ -66,7 +72,8 @@ fun RatesScreen(state: AppState, vm: AppViewModel, onBack: () -> Unit) {
         picking,
         stringResource(R.string.currency),
         CURRENCIES.filter { it != state.base && it !in currencies }
-            .map { Choice(it, it, Formats.currencyName(it)) },
+            .map { Choice(it, it, Formats.currencyName(it)) }
+            .toImmutableList(),
         onPick = { extra = extra + it },
         onDismiss = { picking = false },
     )

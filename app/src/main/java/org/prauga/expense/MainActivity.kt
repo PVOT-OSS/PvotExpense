@@ -63,7 +63,7 @@ class MainActivity : PvotBaseActivity() {
                             }
                         }
                     )
-                else LedgerApp(vm, launch, onLaunchHandled = { launch.value = Launch.NONE })
+                else LedgerApp(vm, launch, onLaunchConsume = { launch.value = Launch.NONE })
             }
         }
     }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.prauga.pvot.designsystem.components.PvotScreen
 import com.prauga.pvot.designsystem.components.PvotScreenDefaults
@@ -25,10 +26,13 @@ import com.prauga.pvot.designsystem.components.PvotScreenScaffold
 import com.prauga.pvot.designsystem.navigation.PvotTopBar
 import com.prauga.pvot.designsystem.theme.PvotSpacing
 
+private val BOTTOM_CLEARANCE = 96.dp
+
 @Composable
 fun SubScreen(
     title: String,
     onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
     floatingAction: @Composable () -> Unit = {},
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(PvotSpacing.M),
@@ -40,6 +44,7 @@ fun SubScreen(
     }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     PvotScreenScaffold(
+        modifier = modifier,
         topBar = { PvotTopBar(title, onBack = onBack, compact = compact, actions = actions) },
         floatingAction = floatingAction,
     ) { padding ->
@@ -49,7 +54,7 @@ fun SubScreen(
                 contentPadding =
                     PvotScreenDefaults.contentPadding(
                         top = padding.calculateTopPadding() + PvotSpacing.S,
-                        bottom = bottom + 96.dp,
+                        bottom = bottom + BOTTOM_CLEARANCE,
                     ),
                 verticalArrangement = verticalArrangement,
                 horizontalAlignment = Alignment.Start,

@@ -38,8 +38,8 @@ import org.prauga.expense.core.ledger.drift
 import org.prauga.expense.core.model.Account
 import org.prauga.expense.core.model.AccountType
 import org.prauga.expense.core.model.Money
+import org.prauga.expense.ui.AccountEvent
 import org.prauga.expense.ui.AppState
-import org.prauga.expense.ui.AppViewModel
 import org.prauga.expense.ui.Formats
 import org.prauga.expense.ui.Nav
 import org.prauga.expense.ui.components.CardCaption
@@ -51,8 +51,10 @@ import org.prauga.expense.ui.components.icon
 import org.prauga.expense.ui.components.label
 import org.prauga.expense.ui.money
 
+private const val RECENT_LIMIT = 50
+
 @Composable
-fun AccountsScreen(state: AppState, nav: Nav) {
+fun AccountsScreen(state: AppState, nav: Nav, modifier: Modifier = Modifier) {
     SubScreen(
         title = stringResource(R.string.accounts),
         onBack = nav::back,
@@ -63,46 +65,16 @@ fun AccountsScreen(state: AppState, nav: Nav) {
                 onClick = { nav.editAccount(null) },
             )
         },
+        modifier = modifier,
     ) {
-        item {
-            PvotCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(PvotSpacing.L)) {
-                    Text(
-                        stringResource(R.string.net_worth),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        money(state.netWorth, state.base),
-                        style = MaterialTheme.typography.displaySmall,
-                    )
-                }
-            }
-        }
+        item { NetWorthCard(state.netWorth, state.base) }
         AccountType.entries.forEach { type ->
             val accounts = state.data.accounts.filter { it.type == type }
             if (accounts.isEmpty()) return@forEach
             item("h$type") { Heading(stringResource(type.label())) }
             item("g$type") {
                 PvotListGroup {
-                    accounts.forEach { a ->
-                        item {
-                            PvotListRow(
-                                title = a.name,
-                                supportingText =
-                                    if (a.archived) stringResource(R.string.archived)
-                                    else a.last4?.let { "•••• $it" },
-                                leading = { IconTile(a.type.icon()) },
-                                trailing = {
-                                    Text(
-                                        money(state.balances[a.id] ?: a.openingMinor, a.currency),
-                                        style = MaterialTheme.typography.titleSmall,
-                                    )
-                                },
-                                onClick = { nav.account(a.id) },
-                            )
-                        }
-                    }
+                    accounts.forEach { a -> item { AccountRow(a, state, nav) } }
                 }
             }
         }
@@ -117,11 +89,47 @@ fun AccountsScreen(state: AppState, nav: Nav) {
 }
 
 @Composable
-fun AccountScreen(id: String, state: AppState, vm: AppViewModel, nav: Nav) {
+private fun NetWorthCard(netWorth: Long, base: String) {
+    PvotCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(PvotSpacing.L)) {
+            Text(
+                stringResource(R.string.net_worth),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(money(netWorth, base), style = MaterialTheme.typography.displaySmall)
+        }
+    }
+}
+
+@Composable
+private fun AccountRow(a: Account, state: AppState, nav: Nav) {
+    PvotListRow(
+        title = a.name,
+        supportingText =
+            if (a.archived) stringResource(R.string.archived) else a.last4?.let { "•••• $it" },
+        leading = { IconTile(a.type.icon()) },
+        trailing = {
+            Text(
+                money(state.balances[a.id] ?: a.openingMinor, a.currency),
+                style = MaterialTheme.typography.titleSmall,
+            )
+        },
+        onClick = { nav.account(a.id) },
+    )
+}
+
+@Composable
+fun AccountScreen(
+    id: String,
+    state: AppState,
+    onEvent: (AccountEvent) -> Unit,
+    nav: Nav,
+    modifier: Modifier = Modifier,
+) {
     val account = state.data.account(id) ?: return
     val balance = state.balances[id] ?: account.openingMinor
     var reconciling by remember { mutableStateOf(false) }
-    val checkpoint = state.data.checkpoints.firstOrNull { it.accountId == id }
     val txs = state.data.confirmed.filter { it.accountId == id || it.toAccountId == id }
     SubScreen(
         title = account.name,
@@ -133,101 +141,18 @@ fun AccountScreen(id: String, state: AppState, vm: AppViewModel, nav: Nav) {
                 onClick = { nav.editAccount(id) },
             )
         },
+        modifier = modifier,
     ) {
-        item {
-            PvotCard(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(PvotSpacing.L),
-                    verticalArrangement = Arrangement.spacedBy(PvotSpacing.XS),
-                ) {
-                    Text(
-                        stringResource(R.string.balance),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        money(balance, account.currency),
-                        style = MaterialTheme.typography.displaySmall,
-                    )
-                    when (account.type) {
-                        AccountType.PERSON ->
-                            CardCaption(
-                                when {
-                                    balance > 0 ->
-                                        stringResource(
-                                            R.string.owes_you,
-                                            money(balance, account.currency),
-                                        )
-                                    balance < 0 ->
-                                        stringResource(
-                                            R.string.you_owe,
-                                            money(-balance, account.currency),
-                                        )
-                                    else -> stringResource(R.string.settled)
-                                },
-                                Modifier,
-                            )
-                        AccountType.CARD -> {
-                            account.dueDay?.let {
-                                CardCaption(stringResource(R.string.card_due, it), Modifier)
-                            }
-                            account.limitMinor?.let {
-                                CardCaption(
-                                    stringResource(
-                                        R.string.available_credit,
-                                        money(it + balance, account.currency),
-                                    ),
-                                    Modifier,
-                                )
-                            }
-                        }
-                        else -> Unit
-                    }
-                }
-            }
-        }
+        item { BalanceCard(account, balance) }
         item("rec-h") { Heading(stringResource(R.string.reconcile)) }
         item("rec") {
-            PvotListGroup {
-                item {
-                    val d = checkpoint?.let {
-                        drift(account, state.data.confirmed, it.at, it.balanceMinor)
-                    }
-                    PvotListRow(
-                        title =
-                            when {
-                                checkpoint == null -> stringResource(R.string.reconcile_summary)
-                                d == 0L -> stringResource(R.string.matches)
-                                else ->
-                                    stringResource(
-                                        R.string.drift,
-                                        money(d ?: 0, account.currency, signed = true),
-                                    )
-                            },
-                        supportingText =
-                            checkpoint?.let {
-                                stringResource(
-                                    R.string.last_checkpoint,
-                                    money(it.balanceMinor, account.currency),
-                                    Formats.shortDate(
-                                        Instant.ofEpochMilli(it.at)
-                                            .atZone(state.zone)
-                                            .toLocalDate(),
-                                        state.today,
-                                    ),
-                                )
-                            },
-                        leading = { IconTile(R.drawable.ic_scale) },
-                        onClick = { reconciling = true },
-                    )
-                }
-            }
+            PvotListGroup { item { ReconcileRow(account, state) { reconciling = true } } }
         }
         if (txs.isNotEmpty()) {
             item("tx-h") { Heading(stringResource(R.string.recent)) }
             item("tx") {
                 PvotListGroup {
-                    txs.take(50).forEach { tx ->
+                    txs.take(RECENT_LIMIT).forEach { tx ->
                         item {
                             TxRow(
                                 tx,
@@ -242,7 +167,82 @@ fun AccountScreen(id: String, state: AppState, vm: AppViewModel, nav: Nav) {
             }
         }
     }
-    ReconcileDialog(reconciling, account, balance, vm) { reconciling = false }
+    ReconcileDialog(reconciling, account, balance, onEvent) { reconciling = false }
+}
+
+@Composable
+private fun BalanceCard(account: Account, balance: Long) {
+    PvotCard(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(PvotSpacing.L),
+            verticalArrangement = Arrangement.spacedBy(PvotSpacing.XS),
+        ) {
+            Text(
+                stringResource(R.string.balance),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(money(balance, account.currency), style = MaterialTheme.typography.displaySmall)
+            when (account.type) {
+                AccountType.PERSON ->
+                    CardCaption(personBalance(balance, account.currency), Modifier)
+                AccountType.CARD -> {
+                    account.dueDay?.let {
+                        CardCaption(stringResource(R.string.card_due, it), Modifier)
+                    }
+                    account.limitMinor?.let {
+                        CardCaption(
+                            stringResource(
+                                R.string.available_credit,
+                                money(it + balance, account.currency),
+                            ),
+                            Modifier,
+                        )
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun personBalance(balance: Long, currency: String): String =
+    when {
+        balance > 0 -> stringResource(R.string.owes_you, money(balance, currency))
+        balance < 0 -> stringResource(R.string.you_owe, money(-balance, currency))
+        else -> stringResource(R.string.settled)
+    }
+
+@Composable
+private fun ReconcileRow(account: Account, state: AppState, onClick: () -> Unit) {
+    val checkpoint = state.data.checkpoints.firstOrNull { it.accountId == account.id }
+    val d = checkpoint?.let { drift(account, state.data.confirmed, it.at, it.balanceMinor) }
+    PvotListRow(
+        title =
+            when {
+                checkpoint == null -> stringResource(R.string.reconcile_summary)
+                d == 0L -> stringResource(R.string.matches)
+                else ->
+                    stringResource(
+                        R.string.drift,
+                        money(d ?: 0, account.currency, signed = true),
+                    )
+            },
+        supportingText =
+            checkpoint?.let {
+                stringResource(
+                    R.string.last_checkpoint,
+                    money(it.balanceMinor, account.currency),
+                    Formats.shortDate(
+                        Instant.ofEpochMilli(it.at).atZone(state.zone).toLocalDate(),
+                        state.today,
+                    ),
+                )
+            },
+        leading = { IconTile(R.drawable.ic_scale) },
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -250,7 +250,7 @@ private fun ReconcileDialog(
     visible: Boolean,
     account: Account,
     balance: Long,
-    vm: AppViewModel,
+    onEvent: (AccountEvent) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -281,7 +281,7 @@ private fun ReconcileDialog(
         PvotDialogAction(
             stringResource(R.string.save),
             onClick = {
-                reported?.let { vm.reconcile(account, it, adjust, label) }
+                reported?.let { onEvent(AccountEvent.Reconcile(account, it, adjust, label)) }
                 text = ""
                 onDismiss()
             },

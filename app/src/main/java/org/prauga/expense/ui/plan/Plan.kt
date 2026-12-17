@@ -34,6 +34,8 @@ import com.prauga.pvot.designsystem.components.progress.PvotLinearProgressDefaul
 import com.prauga.pvot.designsystem.components.textfield.PvotTextField
 import com.prauga.pvot.designsystem.theme.PvotSpacing
 import java.time.LocalDate
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import org.prauga.expense.R
 import org.prauga.expense.core.ledger.BudgetStatus
 import org.prauga.expense.core.ledger.Upcoming
@@ -43,9 +45,9 @@ import org.prauga.expense.core.model.Frequency
 import org.prauga.expense.core.model.Money
 import org.prauga.expense.core.model.TxType
 import org.prauga.expense.ui.AppState
-import org.prauga.expense.ui.AppViewModel
 import org.prauga.expense.ui.Formats
 import org.prauga.expense.ui.Nav
+import org.prauga.expense.ui.PlanEvent
 import org.prauga.expense.ui.components.Caption
 import org.prauga.expense.ui.components.Choice
 import org.prauga.expense.ui.components.Heading
@@ -53,11 +55,6 @@ import org.prauga.expense.ui.components.PickerField
 import org.prauga.expense.ui.components.PickerSheet
 import org.prauga.expense.ui.home.UpcomingRow
 import org.prauga.expense.ui.money
-
-/** Which budget the dialog edits; a [Budget] with an empty category id is a new one. */
-class PlanDialogs {
-    var budget by mutableStateOf<Budget?>(null)
-}
 
 fun LazyListScope.planContent(state: AppState, nav: Nav, dialogs: PlanDialogs) {
     item("b-h") { Heading(stringResource(R.string.budgets)) }
@@ -86,9 +83,11 @@ fun LazyListScope.planContent(state: AppState, nav: Nav, dialogs: PlanDialogs) {
             PvotListGroup {
                 schedules.forEach { s ->
                     item {
-                        UpcomingRow(Upcoming(s, LocalDate.ofEpochDay(s.nextDue)), state.today) {
-                            nav.schedule(s.id)
-                        }
+                        UpcomingRow(
+                            Upcoming(s, LocalDate.ofEpochDay(s.nextDue)),
+                            state.today,
+                            onClick = { nav.schedule(s.id) },
+                        )
                     }
                 }
             }
@@ -167,7 +166,12 @@ private fun BudgetRow(status: BudgetStatus, state: AppState, onClick: () -> Unit
 }
 
 @Composable
-fun BudgetDialog(dialogs: PlanDialogs, state: AppState, vm: AppViewModel) {
+fun BudgetDialog(
+    dialogs: PlanDialogs,
+    state: AppState,
+    onEvent: (PlanEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val editing = dialogs.budget
     var category by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
@@ -181,70 +185,108 @@ fun BudgetDialog(dialogs: PlanDialogs, state: AppState, vm: AppViewModel) {
         }
     }
     val close = { dialogs.budget = null }
-    val choices =
-        state.data.categories
-            .filter {
-                it.kind == CategoryKind.EXPENSE &&
-                    (it.id == editing?.categoryId ||
-                        state.data.budgets.none { b -> b.categoryId == it.id })
-            }
-            .map { Choice(it.id, it.name) }
     PvotDialog(
         visible = editing != null,
         onDismissRequest = close,
         title = stringResource(R.string.edit_budget),
+        modifier = modifier,
         content = {
-            PickerField(
-                stringResource(R.string.category),
-                state.data.category(category)?.name ?: stringResource(R.string.none),
-            ) {
-                picking = true
-            }
-            PvotTextField(
-                value = amount,
-                onValueChange = { amount = it },
-                label = stringResource(R.string.budget_limit),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            PvotSwitchRow(
-                title = stringResource(R.string.rollover),
-                summary = stringResource(R.string.rollover_summary),
-                checked = rollover,
-                onCheckedChange = { rollover = it },
+            BudgetFields(
+                categoryName = state.data.category(category)?.name ?: stringResource(R.string.none),
+                amount = amount,
+                onAmount = { amount = it },
+                rollover = rollover,
+                onRollover = { rollover = it },
+                onPickCategory = { picking = true },
             )
         },
     ) {
         val limit = Money.parse(amount, state.base)?.minor ?: 0
-        PvotDialogAction(
-            stringResource(R.string.save),
-            onClick = {
+        BudgetActions(
+            canSave = category.isNotEmpty() && limit > 0,
+            canDelete = editing?.categoryId?.isNotEmpty() == true,
+            onSave = {
                 editing?.let {
-                    vm.save(it.copy(categoryId = category, limitMinor = limit, rollover = rollover))
+                    onEvent(
+                        PlanEvent.SaveBudget(
+                            it.copy(categoryId = category, limitMinor = limit, rollover = rollover)
+                        )
+                    )
                 }
                 close()
             },
-            style = PvotDialogActionStyle.Primary,
-            enabled = category.isNotEmpty() && limit > 0,
+            onDelete = {
+                editing?.let { onEvent(PlanEvent.DeleteBudget(it)) }
+                close()
+            },
+            onCancel = close,
         )
-        if (editing?.categoryId?.isNotEmpty() == true) {
-            PvotDialogAction(
-                stringResource(R.string.delete),
-                onClick = {
-                    vm.delete(editing)
-                    close()
-                },
-                style = PvotDialogActionStyle.Destructive,
-            )
-        }
-        PvotDialogAction(stringResource(R.string.cancel), onClick = close)
     }
     PickerSheet(
         picking,
         stringResource(R.string.category),
-        choices,
+        budgetChoices(state, editing),
         onPick = { category = it },
         onDismiss = { picking = false },
+    )
+}
+
+@Composable
+private fun BudgetActions(
+    canSave: Boolean,
+    canDelete: Boolean,
+    onSave: () -> Unit,
+    onDelete: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    PvotDialogAction(
+        stringResource(R.string.save),
+        onClick = onSave,
+        style = PvotDialogActionStyle.Primary,
+        enabled = canSave,
+    )
+    if (canDelete) {
+        PvotDialogAction(
+            stringResource(R.string.delete),
+            onClick = onDelete,
+            style = PvotDialogActionStyle.Destructive,
+        )
+    }
+    PvotDialogAction(stringResource(R.string.cancel), onClick = onCancel)
+}
+
+private fun budgetChoices(state: AppState, editing: Budget?): ImmutableList<Choice<String>> =
+    state.data.categories
+        .filter {
+            it.kind == CategoryKind.EXPENSE &&
+                (it.id == editing?.categoryId ||
+                    state.data.budgets.none { b -> b.categoryId == it.id })
+        }
+        .map { Choice(it.id, it.name) }
+        .toImmutableList()
+
+@Composable
+private fun BudgetFields(
+    categoryName: String,
+    amount: String,
+    onAmount: (String) -> Unit,
+    rollover: Boolean,
+    onRollover: (Boolean) -> Unit,
+    onPickCategory: () -> Unit,
+) {
+    PickerField(stringResource(R.string.category), categoryName, onClick = onPickCategory)
+    PvotTextField(
+        value = amount,
+        onValueChange = onAmount,
+        label = stringResource(R.string.budget_limit),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    PvotSwitchRow(
+        title = stringResource(R.string.rollover),
+        summary = stringResource(R.string.rollover_summary),
+        checked = rollover,
+        onCheckedChange = onRollover,
     )
 }

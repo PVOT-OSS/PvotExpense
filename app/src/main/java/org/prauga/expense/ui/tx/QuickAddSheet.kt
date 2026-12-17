@@ -34,37 +34,44 @@ import org.prauga.expense.R
 import org.prauga.expense.core.model.Transaction
 import org.prauga.expense.core.model.TxType
 import org.prauga.expense.ui.AppState
-import org.prauga.expense.ui.AppViewModel
+import org.prauga.expense.ui.TransactionEvent
 import org.prauga.expense.ui.dayLabel
 import org.prauga.expense.ui.money
+import org.prauga.expense.ui.resolveQuickAdd
+
+private const val FOCUS_DELAY_MILLIS = 150L
 
 @Composable
 fun QuickAddSheet(
     visible: Boolean,
     state: AppState,
-    vm: AppViewModel,
+    onEvent: (TransactionEvent) -> Unit,
     onDismiss: () -> Unit,
     onDetails: (Transaction?) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var text by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val draft =
-        remember(text, state.data) { if (text.isBlank()) null else vm.resolve(vm.parse(text)) }
+        remember(text, state.data) { if (text.isBlank()) null else state.resolveQuickAdd(text) }
     val close = {
         text = ""
         onDismiss()
     }
     fun add() {
-        if (vm.quickAdd(text)) close()
+        if (draft == null) return
+        onEvent(TransactionEvent.QuickAdd(text))
+        close()
     }
     PvotBottomSheet(
         visible = visible,
         onDismissRequest = close,
+        modifier = modifier,
         title = stringResource(R.string.quick_add),
     ) {
         LaunchedEffect(visible) {
             if (visible) {
-                delay(150)
+                delay(FOCUS_DELAY_MILLIS)
                 runCatching { focus.requestFocus() }
             }
         }

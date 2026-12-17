@@ -20,7 +20,8 @@ import kotlin.math.abs
 import org.prauga.expense.R
 import org.prauga.expense.core.model.Money
 
-val LocalHideAmounts = staticCompositionLocalOf { false }
+// Hiding amounts is an app-wide display mode, like a theme, read by every money() call.
+@Suppress("CompositionLocalAllowlist") val LocalHideAmounts = staticCompositionLocalOf { false }
 
 object Formats {
     /** Rupees group in lakhs and crores even on an English (US) phone. */

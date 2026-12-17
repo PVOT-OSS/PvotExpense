@@ -6,17 +6,12 @@ package org.prauga.expense.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,16 +20,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.prauga.pvot.designsystem.components.PvotBottomSheet
-import com.prauga.pvot.designsystem.components.PvotSheetItem
-import com.prauga.pvot.designsystem.components.button.PvotButton
-import com.prauga.pvot.designsystem.components.button.PvotButtonStyle
 import com.prauga.pvot.designsystem.components.list.PvotLetterTile
 import com.prauga.pvot.designsystem.components.list.PvotListRow
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import org.prauga.expense.R
 import org.prauga.expense.core.data.LedgerData
 import org.prauga.expense.core.model.AccountType
@@ -177,89 +166,6 @@ fun Heading(text: String, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onBackground,
     )
-}
-
-data class Choice<T>(
-    val value: T,
-    val label: String,
-    val subtitle: String? = null,
-    @DrawableRes val icon: Int? = null,
-)
-
-@Composable
-fun <T> PickerSheet(
-    visible: Boolean,
-    title: String,
-    choices: List<Choice<T>>,
-    onPick: (T) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    PvotBottomSheet(visible = visible, onDismissRequest = onDismiss, title = title) {
-        Column(Modifier.padding(bottom = 16.dp)) {
-            choices.forEach { c ->
-                PvotSheetItem(
-                    title = c.label,
-                    subtitle = c.subtitle,
-                    icon = c.icon?.let { { Icon(painterResource(it), contentDescription = null) } },
-                    onClick = {
-                        onPick(c.value)
-                        onDismiss()
-                    },
-                )
-            }
-        }
-    }
-}
-
-/** A field-like row that opens a picker. */
-@Composable
-fun PickerField(label: String, value: String, @DrawableRes icon: Int? = null, onClick: () -> Unit) {
-    PvotListRow(
-        title = value,
-        supportingText = label,
-        leading = icon?.let { { Icon(painterResource(it), contentDescription = null) } },
-        trailing = { Icon(painterResource(R.drawable.ic_chevron_down), contentDescription = null) },
-        onClick = onClick,
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DateDialog(
-    visible: Boolean,
-    date: LocalDate,
-    onPick: (LocalDate) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    if (!visible) return
-    val state =
-        rememberDatePickerState(
-            initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            PvotButton(
-                text = stringResource(R.string.done),
-                onClick = {
-                    state.selectedDateMillis?.let {
-                        onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())
-                    }
-                    onDismiss()
-                },
-                style = PvotButtonStyle.Text,
-            )
-        },
-        dismissButton = {
-            PvotButton(
-                text = stringResource(R.string.cancel),
-                onClick = onDismiss,
-                style = PvotButtonStyle.Text,
-            )
-        },
-    ) {
-        DatePicker(state)
-    }
 }
 
 @Composable

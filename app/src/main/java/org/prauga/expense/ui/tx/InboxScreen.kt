@@ -19,13 +19,21 @@ import com.prauga.pvot.designsystem.components.list.PvotSwipeRow
 import com.prauga.pvot.designsystem.navigation.PvotTopBarAction
 import org.prauga.expense.R
 import org.prauga.expense.ui.AppState
-import org.prauga.expense.ui.AppViewModel
+import org.prauga.expense.ui.TransactionEvent
 import org.prauga.expense.ui.components.Caption
 import org.prauga.expense.ui.components.SubScreen
 import org.prauga.expense.ui.components.TxRow
 
+private val EMPTY_TOP = 48.dp
+
 @Composable
-fun InboxScreen(state: AppState, vm: AppViewModel, onOpen: (String) -> Unit, onBack: () -> Unit) {
+fun InboxScreen(
+    state: AppState,
+    onEvent: (TransactionEvent) -> Unit,
+    onOpen: (String) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val pending = state.data.pending
     SubScreen(
         title = stringResource(R.string.inbox),
@@ -35,16 +43,17 @@ fun InboxScreen(state: AppState, vm: AppViewModel, onOpen: (String) -> Unit, onB
                 PvotTopBarAction(
                     painterResource(R.drawable.ic_check),
                     stringResource(R.string.confirm_all),
-                    vm::confirmAll,
+                    { onEvent(TransactionEvent.ConfirmAll) },
                 )
         },
+        modifier = modifier,
     ) {
         item { Caption(stringResource(R.string.inbox_explained)) }
         if (pending.isEmpty()) {
             item {
                 PvotEmptyContent(
                     message = stringResource(R.string.empty_inbox),
-                    modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = EMPTY_TOP),
                     icon = {
                         Icon(painterResource(R.drawable.ic_inbox), contentDescription = null)
                     },
@@ -58,7 +67,7 @@ fun InboxScreen(state: AppState, vm: AppViewModel, onOpen: (String) -> Unit, onB
                     PvotSwipeAction(
                         label = stringResource(R.string.confirm),
                         icon = painterResource(R.drawable.ic_check),
-                        onSwipe = { vm.confirm(tx) },
+                        onSwipe = { onEvent(TransactionEvent.Confirm(tx)) },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         removesRow = true,
@@ -67,7 +76,7 @@ fun InboxScreen(state: AppState, vm: AppViewModel, onOpen: (String) -> Unit, onB
                     PvotSwipeAction(
                         label = stringResource(R.string.dismiss),
                         icon = painterResource(R.drawable.ic_delete),
-                        onSwipe = { vm.delete(tx) },
+                        onSwipe = { onEvent(TransactionEvent.Delete(tx)) },
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                         removesRow = true,

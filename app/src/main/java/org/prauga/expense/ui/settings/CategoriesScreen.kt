@@ -28,12 +28,17 @@ import org.prauga.expense.R
 import org.prauga.expense.core.model.Category
 import org.prauga.expense.core.model.CategoryKind
 import org.prauga.expense.ui.AppState
-import org.prauga.expense.ui.AppViewModel
+import org.prauga.expense.ui.CategoryEvent
 import org.prauga.expense.ui.components.Heading
 import org.prauga.expense.ui.components.SubScreen
 
 @Composable
-fun CategoriesScreen(state: AppState, vm: AppViewModel, onBack: () -> Unit) {
+fun CategoriesScreen(
+    state: AppState,
+    onEvent: (CategoryEvent) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var editing by remember { mutableStateOf<Category?>(null) }
     SubScreen(
         title = stringResource(R.string.categories),
@@ -45,6 +50,7 @@ fun CategoriesScreen(state: AppState, vm: AppViewModel, onBack: () -> Unit) {
                 onClick = { editing = Category(name = "", kind = CategoryKind.EXPENSE) },
             )
         },
+        modifier = modifier,
     ) {
         CategoryKind.entries.forEach { kind ->
             item("h$kind") {
@@ -71,7 +77,16 @@ fun CategoriesScreen(state: AppState, vm: AppViewModel, onBack: () -> Unit) {
             }
         }
     }
-    val current = editing
+    CategoryDialog(editing, state, onEvent, onDismiss = { editing = null })
+}
+
+@Composable
+private fun CategoryDialog(
+    current: Category?,
+    state: AppState,
+    onEvent: (CategoryEvent) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var name by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(CategoryKind.EXPENSE) }
     LaunchedEffect(current) {
@@ -81,7 +96,7 @@ fun CategoriesScreen(state: AppState, vm: AppViewModel, onBack: () -> Unit) {
     val isNew = current != null && state.data.categories.none { it.id == current.id }
     PvotDialog(
         visible = current != null,
-        onDismissRequest = { editing = null },
+        onDismissRequest = onDismiss,
         title = stringResource(if (isNew) R.string.add_category else R.string.category),
         content = {
             PvotTextField(
@@ -102,32 +117,51 @@ fun CategoriesScreen(state: AppState, vm: AppViewModel, onBack: () -> Unit) {
             }
         },
     ) {
-        PvotDialogAction(
-            stringResource(R.string.save),
-            onClick = {
+        CategoryActions(
+            canSave = name.isNotBlank(),
+            canDelete = !isNew && current != null,
+            onSave = {
                 current?.let {
-                    vm.save(
-                        it.copy(
-                            name = name.trim(),
-                            kind = kind,
-                            color = if (isNew) state.data.categories.size else it.color,
+                    onEvent(
+                        CategoryEvent.Save(
+                            it.copy(
+                                name = name.trim(),
+                                kind = kind,
+                                color = if (isNew) state.data.categories.size else it.color,
+                            )
                         )
                     )
                 }
-                editing = null
+                onDismiss()
             },
-            style = PvotDialogActionStyle.Primary,
-            enabled = name.isNotBlank(),
+            onDelete = {
+                current?.let { onEvent(CategoryEvent.Delete(it)) }
+                onDismiss()
+            },
+            onCancel = onDismiss,
         )
-        if (!isNew && current != null)
-            PvotDialogAction(
-                stringResource(R.string.delete),
-                onClick = {
-                    vm.delete(current)
-                    editing = null
-                },
-                style = PvotDialogActionStyle.Destructive,
-            )
-        PvotDialogAction(stringResource(R.string.cancel), onClick = { editing = null })
     }
+}
+
+@Composable
+private fun CategoryActions(
+    canSave: Boolean,
+    canDelete: Boolean,
+    onSave: () -> Unit,
+    onDelete: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    PvotDialogAction(
+        stringResource(R.string.save),
+        onClick = onSave,
+        style = PvotDialogActionStyle.Primary,
+        enabled = canSave,
+    )
+    if (canDelete)
+        PvotDialogAction(
+            stringResource(R.string.delete),
+            onClick = onDelete,
+            style = PvotDialogActionStyle.Destructive,
+        )
+    PvotDialogAction(stringResource(R.string.cancel), onClick = onCancel)
 }
